@@ -1,43 +1,36 @@
 {
   "name": "PsychoAnalyze",
-  "image": "mcr.microsoft.com/devcontainers/python:0-3.11",
+  "image": "mcr.microsoft.com/devcontainers/python:3.13",
   "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
   "features": {
-    "ghcr.io/devcontainers/features/node:1": {},
     "ghcr.io/devcontainers/features/github-cli:1": {}
   },
   "remoteUser": "vscode",
-  "onCreateCommand": "uv sync",
+  "onCreateCommand": "pipx install uv && pipx install prek && uv sync --all-extras --group docs && prek install",
+  "forwardPorts": [2718, 8000],
+  "portsAttributes": {
+    "2718": { "label": "marimo dashboard" },
+    "8000": { "label": "docs" }
+  },
   "customizations": {
     "vscode": {
       "settings": {
         "python.defaultInterpreterPath": ".venv/bin/python",
-        "files.associations": {
-          "*.psyexp": "xml",
-          "*.sql": "jinja-sql"
-        },
-        "editor.formatOnSave": true,
-        "python.testing.pytestArgs": [
-          "tests"
-        ],
+        "python.testing.pytestArgs": ["tests"],
         "python.testing.unittestEnabled": false,
-        "python.testing.pytestEnabled": true
+        "python.testing.pytestEnabled": true,
+        "editor.formatOnSave": true,
+        "[python]": {
+          "editor.defaultFormatter": "charliermarsh.ruff"
+        }
       },
       "extensions": [
         "ms-python.python",
-        "ms-python.vscode-pylance",
         "charliermarsh.ruff",
+        "astral-sh.ty",
+        "marimo-team.vscode-marimo",
         "tamasfe.even-better-toml",
-        "ms-azuretools.vscode-docker",
-        "ivan-bocharov.stan-vscode",
-        "ms-toolsai.jupyter",
-        "GitHub.copilot",
-        "GitHub.copilot-chat",
-        "eamodio.gitlens",
-        "github.vscode-github-actions",
-        "ms-python.black-formatter",
-        "GitHub.vscode-pull-request-github",
-        "ms-kubernetes-tools.vscode-aks-tools"
+        "github.vscode-github-actions"
       ]
     }
   }

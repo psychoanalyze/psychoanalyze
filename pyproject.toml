@@ -1,97 +1,214 @@
 [project]
 name = "psychoanalyze"
-version = "1.0.0-alpha.1"
-description = "Interactive data analysis and simulation for psychophysics."
+version = "1.0.0b1.dev0"
+description = "Interactive data simulation and analysis for psychophysics."
 authors = [{ name = "Ty Schlichenmeyer", email = "t.schlic@wustl.edu" }]
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 readme = "README.md"
-keywords = ["psychophysics", "neuroscience", "psychology", "python"]
+keywords = [
+    "psychophysics",
+    "psychometric function",
+    "bayesian",
+    "neuroscience",
+    "psychology",
+    "microstimulation",
+]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Environment :: Web Environment",
     "Framework :: marimo",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Natural Language :: English",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Topic :: Scientific/Engineering :: Visualization",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Information Analysis",
     "Topic :: Scientific/Engineering :: Medical Science Apps.",
+    "Topic :: Scientific/Engineering :: Visualization",
+    "Typing :: Typed",
 ]
-urls = { JupyterHub = "https://nb.psychoanalyze.io" }
-requires-python = ">=3.14"
-
+requires-python = ">=3.12"
 dependencies = [
-    "altair>=5.2.0",
-    "numpy>=1.25.0",
-    "polars>=1.0.0",
-    "patito>=0.7.0",
-    "plotly>=5.18.0",
-    "scipy>=1.10.1",
-    "arviz[preview]>=0.18.0",
-    "bambi>=0.14.0",
-    "dash>=2.11.1",
-    "dash-bootstrap-components>=1.4.1",
-    "duckdb>=0.8.1",
-    "pymc>=5.18.0",
-    "pytz>=2023.3",
-    # "statsmodels>=0.14.0",
-    # "gunicorn>=20.1.0",
-    # "click>=8.1.3",
-    # "typer[all]>=0.9.0",
-    # "kaleido==0.2.1",
-    "ty>=0.0.14",
-    "marimo[mcp]>=0.19.7",
-    "pyzmq>=27.1.0",
-    "google-genai>=1.61.0",
-    "pydantic-ai>=1.50.0",
-    "pyarrow>=23.0.0",
-    "kaleido>=1.2.0",
-    "wigglystuff>=0.2.0",
-    "xarray>=2026.1.0",
-    "pandas>=3.0.0",
-    "pytest>=9.0.2",
-    "pandera>=0.29.0",
-    "allure-pytest-bdd>=2.15.3",
+    "altair>=5.5",
+    "numpy>=2.0",
+    "polars>=1.30",
+    "scipy>=1.13",
+    "typer>=0.15",
 ]
+
+[project.optional-dependencies]
+bayes = ["h5netcdf>=1.3", "h5py>=3.10", "numba>=0.61", "pymc[nutpie]>=6.0"]
+app = ["marimo>=0.20"]
+io = ["duckdb>=1.1", "pyarrow>=17"]
+export = ["vl-convert-python>=1.7"]
+all = ["psychoanalyze[app,bayes,export,io]"]
+
+[project.urls]
+Homepage = "https://psychoanalyze.github.io/psychoanalyze/"
+Documentation = "https://psychoanalyze.github.io/psychoanalyze/docs/"
+Repository = "https://github.com/psychoanalyze/psychoanalyze"
+Issues = "https://github.com/psychoanalyze/psychoanalyze/issues"
+Changelog = "https://github.com/psychoanalyze/psychoanalyze/blob/main/CHANGELOG.md"
 
 [project.scripts]
-psychoanalyze = "psychoanalyze.main:app"
+psychoanalyze = "psychoanalyze.cli:app"
 
 [dependency-groups]
 dev = [
-    "marimo>=0.19.7",
-    # "ipykernel>=6.24.0",
-    # "ipywidgets>=8.0.7",
-    # "jupyter>=1.0.0",
-    # "pytest-mock>=3.11.1",
-    # "tuna>=0.5.11",
-    # "ruff>=0.0.280",
-    # "black>=23.3.0",
-    # "python-semantic-release>=8.0.2",
-    # "pytest>=7.3.2",
-    # "types-pytz>=2023.3.0.0",
-    # "types-setuptools>=68.0.0.3",
-    # "pandas-stubs>=2.0.2.230605",
-    # "datatest>=0.11.1",
-    # "dash[testing]>=2.11.1",
-    "pytest>=9.0.2",
-    "ruff>=0.14.14",
-    "hypothesis>=6.79.0",
-    "python-lsp-server>=1.14.0",
-    "websockets>=15.0.1",
-    "python-lsp-ruff>=2.3.0",
-    "vegafusion>=2.0.3",
-    "vl-convert-python>=1.9.0.post1",
-    "datacontract-cli>=0.11.4",
-    "pytest-watcher>=0.6.3",
-    "pytest-bdd>=8.1.0",
+    "hypothesis>=6.120",
+    "pytest>=8.3",
+    "pytest-bdd>=8.1",
+    "pytest-cov>=6.0",
+    "ruff>=0.15",
+    "ty>=0.0.80",
+]
+docs = ["mkdocs-material>=9.6", "mkdocstrings[python]>=0.30"]
+
+[build-system]
+requires = ["uv_build>=0.12,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+extend-exclude = [
+    # The Dash-era package, its dbt models, and its notebook stub.
+    "./psychoanalyze/*",
+    "./models/*",
+    "./app.py",
+    # Legacy test modules for subsystems rebuilt later in this stack.
+    "tests/test_bayes.py",
+    "tests/test_blocks.py",
+    "tests/test_dashboard.py",
+    "tests/test_data.py",
+    "tests/test_ecdf.py",
+    "tests/test_points.py",
+    "tests/test_sessions.py",
+    "tests/test_strength_duration.py",
+    "tests/test_trials.py",
+    "tests/test_weber.py",
 ]
 
-docs = [
-    "mkdocs-material>=9.1.21",
-    "mkdocstrings[python]>=0.22.0",
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "COM812",  # conflicts with the formatter
+    "CPY001",  # copyright headers live in LICENSE
+    "D203",    # incompatible with D211
+    "D213",    # incompatible with D212
+    "D301",    # docstrings escape backslashes for LaTeX math
+    "FBT001",  # boolean flags are idiomatic in scientific APIs
+    "FBT002",
+    "PLR0913", # model and fitting functions take many keyword options
+    "RUF002",  # Greek letters are intentional in scientific docstrings
+    "RUF001",
+    "RUF003",
+    "TD003",
 ]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.flake8-annotations]
+allow-star-arg-any = true
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = [
+    "ANN",
+    "D",
+    "FBT003",
+    "INP001",
+    "PLC0415",
+    "PLR2004",
+    "PT011",
+    "PT018",
+    "S101",
+    "SLF001",
+]
+"src/psychoanalyze/cli.py" = ["PLR0917"]  # Typer maps each option to a parameter
+# marimo cells: dependencies are parameters, imports live in cells, and a bare
+# `return` ends every cell.
+"src/psychoanalyze/dashboard/app.py" = [
+    "ANN",
+    "B018",
+    "D",
+    "ERA001",
+    "F841",
+    "FBT003",
+    "N803",
+    "PLC0415",
+    "PLR0917",
+    "PLR1711",
+    "PLR2004",
+]
+"docs/**/*.py" = ["D", "INP001", "T201"]
+"scripts/**/*.py" = ["D103", "INP001", "T201"]
+"examples/**/*.py" = ["D", "INP001", "T201"]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.src]
+include = ["src", "tests"]
+exclude = [
+    "src/psychoanalyze/dashboard/app.py",
+    # Legacy test modules for subsystems rebuilt later in this stack.
+    "tests/test_bayes.py",
+    "tests/test_blocks.py",
+    "tests/test_dashboard.py",
+    "tests/test_data.py",
+    "tests/test_ecdf.py",
+    "tests/test_points.py",
+    "tests/test_sessions.py",
+    "tests/test_strength_duration.py",
+    "tests/test_trials.py",
+    "tests/test_weber.py",
+]
+
+# Altair's fluent chart API returns generics ty cannot resolve yet.
+[[tool.ty.overrides]]
+include = ["src/psychoanalyze/plot/**"]
+
+[tool.ty.overrides.rules]
+unresolved-attribute = "ignore"
+invalid-return-type = "ignore"
+invalid-argument-type = "ignore"
+invalid-assignment = "ignore"
+
+# Tests pass invalid arguments on purpose.
+[[tool.ty.overrides]]
+include = ["tests/**"]
+
+[tool.ty.overrides.rules]
+invalid-argument-type = "ignore"
+unsupported-operator = "ignore"
+
+[tool.pytest.ini_options]
+minversion = "8.3"
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib", "-ra", "--strict-markers"]
+markers = [
+    "slow: long-running tests (MCMC sampling); deselect with '-m \"not slow\"'",
+    "bayes: requires the optional `bayes` extra (PyMC)",
+    "app: requires the optional `app` extra (marimo)",
+]
+filterwarnings = ["error::DeprecationWarning:psychoanalyze.*"]
+bdd_features_base_dir = "tests/features"
+
+[tool.coverage.run]
+source = ["psychoanalyze"]
+omit = ["*/dashboard/app.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "@overload"]
 
 [tool.semantic_release]
 version_toml = ["pyproject.toml:project.version"]
@@ -118,28 +235,5 @@ allowed_tags = [
     "perf",
     "chore",
     "nb",
+    "build",
 ]
-
-[tool.bandit]
-targets = ["psychoanalyze/"]
-skips = ["B311", "B104"]
-
-[tool.ruff]
-fix = true
-
-[tool.ruff.lint]
-ignore = ["S101", "S311", "D211", "D213", "RUF002", "CPY001"]
-
-[tool.ruff.lint.pydocstyle]
-convention = "google"
-
-[tool.ruff.lint.per-file-ignores]
-"tests/*.py" = ["D100", "D103", "ANN201"]
-"nbs/*.py" = ["F841"]
-
-[tool.pytest.ini_options]
-addopts = ["--import-mode=importlib", "--alluredir=allure-results"]
-
-[build-system]
-requires = ["uv_build>=0.9.27,<0.10.0"]
-build-backend = "uv_build"
