@@ -21,25 +21,21 @@ jobs:
 
       - uses: astral-sh/setup-uv@v10
 
-      - run: uv sync --extra app
+      # The documentation build runs the examples, including PyMC sampling
+      # and chart export, so it needs every extra.
+      - run: uv sync --all-extras --group docs
+
+      # The documentation is the site root. mkdocs empties its output
+      # directory, so it builds before the dashboard is added.
+      - name: Build the documentation
+        run: uv run mkdocs build --strict --site-dir _site
 
       # Builds the PsychoAnalyze wheel and exports the dashboard to WebAssembly
       # with that wheel, so the browser runs this commit's code.
       - name: Export the dashboard
         run: uv run python scripts/export_dashboard.py _site/app
 
-      - name: Point the site root at the dashboard
-        run: |
-          cat > _site/index.html <<'HTML'
-          <!doctype html>
-          <html lang="en">
-            <meta charset="utf-8">
-            <meta http-equiv="refresh" content="0; url=app/">
-            <title>PsychoAnalyze</title>
-            <a href="app/">Open the PsychoAnalyze dashboard</a>
-          </html>
-          HTML
-          touch _site/.nojekyll
+      - run: touch _site/.nojekyll
 
       - uses: actions/upload-pages-artifact@v5
         with:

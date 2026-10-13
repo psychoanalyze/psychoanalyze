@@ -64,6 +64,16 @@ jobs:
       - run: uv sync --all-extras
       - run: uv run pytest -m slow
 
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      # The build runs the examples, including PyMC sampling and chart export.
+      - run: uv sync --all-extras --group docs
+      - run: uv run mkdocs build --strict
+
   build:
     name: Build distributions and the dashboard
     runs-on: ubuntu-latest

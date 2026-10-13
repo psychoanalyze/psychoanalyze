@@ -48,7 +48,8 @@ all = ["psychoanalyze[app,bayes,export,io]"]
 
 [project.urls]
 Homepage = "https://psychoanalyze.github.io/psychoanalyze/"
-Documentation = "https://psychoanalyze.github.io/psychoanalyze/docs/"
+Documentation = "https://psychoanalyze.github.io/psychoanalyze/"
+Dashboard = "https://psychoanalyze.github.io/psychoanalyze/app/"
 Repository = "https://github.com/psychoanalyze/psychoanalyze"
 Issues = "https://github.com/psychoanalyze/psychoanalyze/issues"
 Changelog = "https://github.com/psychoanalyze/psychoanalyze/blob/main/CHANGELOG.md"
@@ -65,7 +66,7 @@ dev = [
     "ruff>=0.15",
     "ty>=0.0.80",
 ]
-docs = ["mkdocs-material>=9.6", "mkdocstrings[python]>=0.30"]
+docs = ["markdown-exec>=1.10", "mkdocs-material>=9.6", "mkdocstrings[python]>=0.30"]
 
 [build-system]
 requires = ["uv_build>=0.12,<0.14"]

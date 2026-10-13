@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: If you use PsychoAnalyze in your research, please cite it as below.
+title: "PsychoAnalyze: interactive data simulation and analysis for psychophysics"
+type: software
+authors:
+  - family-names: Schlichenmeyer
+    given-names: Tyler C.
+    orcid: https://orcid.org/0000-0003-0608-6119
+    affiliation: Washington University in St. Louis
+repository-code: https://github.com/psychoanalyze/psychoanalyze
+url: https://psychoanalyze.github.io/psychoanalyze/
+license: MIT
+keywords:
+  - psychophysics
+  - psychometric function
+  - Bayesian inference
+  - neuroscience
+  - psychology
+  - microstimulation

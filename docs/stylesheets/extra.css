@@ -1,0 +1,35 @@
+/* The dashboard's palette: blue for identity, orange for accents. */
+:root,
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #2a78d6;
+  --md-primary-fg-color--light: #5b9ae3;
+  --md-primary-fg-color--dark: #1d5aa3;
+  --md-accent-fg-color: #eb6834;
+  --md-accent-fg-color--transparent: rgb(235 104 52 / 10%);
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #2a78d6;
+  --md-primary-fg-color--light: #5b9ae3;
+  --md-primary-fg-color--dark: #1d5aa3;
+  --md-accent-fg-color: #f08a5d;
+}
+
+/* Charts rendered from the examples (Vega's `svg.marks`): centered, scaled to
+   the column, and on a light card in dark mode so their axes stay legible. */
+.md-typeset svg.marks {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1em auto;
+}
+
+[data-md-color-scheme="slate"] .md-typeset svg.marks {
+  background: #fff;
+  border-radius: 0.2rem;
+}
+
+/* A call to action on the home page. */
+.md-typeset .md-button {
+  margin: 0.25em 0.5em 0.25em 0;
+}
