@@ -1,129 +1,148 @@
-from pathlib import Path
+"""Blocks: sets of trials that share one psychometric function.
 
-import numpy as np
-import plotly.express as px
-import plotly.graph_objects as go
+Blocks are the analytical unit of PsychoAnalyze: each corresponds to a single
+fit of the psychometric function. This module labels blocks, joins estimates
+to known (simulated) parameters, and reshapes block tables.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import polars as pl
-from scipy.special import expit
-from scipy.stats import logistic as scipy_logistic
 
-from psychoanalyze.data import subjects
+from psychoanalyze.schemas import as_polars, group_keys
 
-dims = ["Amp2", "Width2", "Freq2", "Dur2", "Active Channels", "Return Channels"]
-index_levels = dims
+if TYPE_CHECKING:
+    from collections.abc import Hashable, Sequence
+
+    from psychoanalyze.schemas import FrameLike
+
+PARAMETERS = ("x0", "k", "gamma", "lambda")
 
 
-def generate(
-    n_trials_per_level: int,
-    x_range: tuple[float, float],
-    n_levels: int,
+def label(
+    df: pl.DataFrame, keys: Sequence[str] | None = None, sep: str = " · "
+) -> pl.Expr:
+    """Expression that renders the hierarchy keys as one readable label.
+
+    Args:
+        df: Table whose key columns are labeled.
+        keys: Key columns; defaults to the hierarchy keys present.
+        sep: Separator between key values.
+
+    Returns:
+        A string expression named `Series`, e.g. `"A · 2"` for subject A,
+        block 2. Tables without keys get the label `"all"`.
+    """
+    cols = list(keys) if keys is not None else group_keys(df)
+    if not cols:
+        return pl.lit("all").alias("Series")
+    return pl.concat_str(
+        [pl.col(c).cast(pl.String) for c in cols], separator=sep
+    ).alias("Series")
+
+
+def key_columns(
+    keys: Sequence[str], values: Sequence[object], schema: pl.Schema | None = None
+) -> list[pl.Expr]:
+    """Literal columns for one block's key values, keeping the source dtypes.
+
+    Polars infers `Int32` for small Python integers, which would not join with
+    the `Int64` keys of other tables, so dtypes come from `schema` when given.
+    """
+    exprs = []
+    for key, value in zip(keys, values, strict=True):
+        dtype = schema.get(key) if schema is not None else None
+        if dtype is None and isinstance(value, int) and not isinstance(value, bool):
+            dtype = pl.Int64
+        exprs.append(pl.lit(value, dtype=dtype).alias(key))
+    return exprs
+
+
+def with_label(df: FrameLike, keys: Sequence[str] | None = None) -> pl.DataFrame:
+    """Add a `Series` label column (see [`label`][psychoanalyze.data.blocks.label])."""
+    frame = as_polars(df)
+    return frame.with_columns(label(frame, keys))
+
+
+def recovery(
+    estimates: FrameLike,
+    truth: FrameLike,
+    parameters: Sequence[str] = PARAMETERS,
+    keys: Sequence[str] | None = None,
 ) -> pl.DataFrame:
-    x = np.linspace(x_range[0], x_range[1], n_levels)
-    n = [n_trials_per_level] * len(x)
-    p = scipy_logistic.cdf(x)
-    hits = np.random.default_rng().binomial(n, p)
-    return pl.DataFrame({"x": x, "n": n, "Hits": hits})
+    """Long table comparing estimated parameters with their true values.
 
+    Args:
+        estimates: Block table from a fit (`x0`, `k`, ... and optional
+            `{param}_ci_low`/`{param}_ci_high`).
+        truth: Block table of generating parameters (e.g. `Simulation.truth`).
+        parameters: Parameters to compare.
+        keys: Join keys; defaults to the hierarchy keys shared by both tables.
 
-def plot_fits(blocks: pl.DataFrame) -> go.Figure:
-    x = np.linspace(-3, 3, 100)
-    y = expit(x)
-    return px.line(x=x, y=y)
-
-
-def load(data_path: Path) -> pl.DataFrame:
-    full_path = data_path / "blocks.csv"
-    blocks = pl.read_csv(full_path / "blocks.csv").with_columns(
-        pl.col("Date").str.to_datetime()
+    Returns:
+        One row per block and parameter with `true`, `estimate`, `error`, and
+        `covered` (whether the interval contains the true value) when intervals
+        are available.
+    """
+    est = as_polars(estimates)
+    tru = as_polars(truth)
+    join_keys = (
+        list(keys)
+        if keys is not None
+        else [k for k in group_keys(est) if k in tru.columns]
     )
-    subj = subjects.load(full_path)
-    blocks = days(blocks, subj)
-    return blocks
-
-
-def days(blocks: pl.DataFrame, intervention_dates: pl.DataFrame) -> pl.DataFrame:
-    intervention_dates = intervention_dates.join(
-        intervention_dates, on="Subject", how="left"
-    ).with_columns(
-        (pl.col("Date") - pl.col("Surgery Date")).dt.total_days().alias("Days"),
-    )
-    return blocks
-
-
-def n_trials(trials: pl.DataFrame) -> pl.DataFrame:
-    session_cols = ["Subject"]
-    if "Date" in trials.columns:
-        session_cols.append("Date")
-    ref_stim_cols = ["Amp2", "Width2", "Freq2", "Dur2"]
-    channel_config = ["Active Channels", "Return Channels"]
-    return trials.group_by(session_cols + ref_stim_cols + channel_config).agg(
-        pl.len().alias("n_trials"),
-    )
-
-
-def from_points(points: pl.DataFrame) -> pl.DataFrame:
-    return points.group_by("BlockID").agg(pl.sum("n"))
-
-
-def plot_thresholds(blocks: pl.DataFrame) -> go.Figure:
-    blocks = transform_errors(blocks)
-    return px.scatter(
-        blocks.to_pandas(),
-        x="Block",
-        y="50%",
-        error_y="err+",
-        error_y_minus="err-",
-        color="Subject",
-        color_discrete_map={"U": "#e41a1c", "Y": "#377eb8", "Z": "#4daf4a"},
-    )
-
-
-def transform_errors(fit: pl.DataFrame) -> pl.DataFrame:
-    return fit.with_columns(
-        (pl.col("95%") - pl.col("50%")).alias("err+"),
-        (pl.col("50%") - pl.col("5%")).alias("err-"),
-    ).drop(["95%", "5%"])
-
-
-def reshape_fit_results(fits: pl.DataFrame, x: list[float], y: str) -> pl.DataFrame:
-    rows = [f"{y}[{i}]" for i in range(1, len(x) + 1)]
-    param_fits = fits.filter(pl.col("index").is_in(rows)).select(["5%", "50%", "95%"])
-    param_fits = transform_errors(param_fits)
-    param_fits = param_fits.rename({"50%": y})
-    param_fits = param_fits.with_columns(pl.Series("Intensity", x))
-    return param_fits
-
-
-def standard_logistic() -> pl.DataFrame:
-    x = np.linspace(-3, 3, 100)
-    y = expit(x)
-    return pl.DataFrame({"x": x, "f(x)": y})
-
-
-def logistic(location: float, scale: float) -> pl.DataFrame:
-    x_min = (location - 4) * scale
-    x_max = (location + 4) * scale
-    x = np.linspace(x_min, x_max, 100)
-    y = expit((x - location) / scale)
-    return pl.DataFrame({"Intensity": x, "Ψ(x)": y})
-
-
-def plot_logistic(location: float, scale: float) -> go.Figure:
-    df = logistic(location, scale)
-    return px.line(
-        df.to_pandas(),
-        x="Intensity",
-        y="Ψ(x)",
-        template="plotly_white",
+    frames = []
+    for param in parameters:
+        if param not in est.columns or param not in tru.columns:
+            continue
+        cols = [*join_keys, pl.col(param).alias("estimate")]
+        has_ci = f"{param}_ci_low" in est.columns and f"{param}_ci_high" in est.columns
+        if has_ci:
+            cols += [
+                pl.col(f"{param}_ci_low").alias("ci_low"),
+                pl.col(f"{param}_ci_high").alias("ci_high"),
+            ]
+        left = est.select(cols)
+        right = tru.select([*join_keys, pl.col(param).alias("true")])
+        joined = (
+            left.join(right, on=join_keys, how="inner")
+            if join_keys
+            else pl.concat([left, right], how="horizontal")
+        )
+        joined = joined.with_columns(
+            pl.lit(param).alias("parameter"),
+            (pl.col("estimate") - pl.col("true")).alias("error"),
+        )
+        if has_ci:
+            joined = joined.with_columns(
+                (
+                    (pl.col("ci_low") <= pl.col("true"))
+                    & (pl.col("true") <= pl.col("ci_high"))
+                ).alias("covered")
+            )
+        frames.append(joined)
+    if not frames:
+        return pl.DataFrame()
+    return pl.concat(frames, how="diagonal_relaxed").select(
+        [*join_keys, "parameter", "true", "estimate", "error"]
+        + [
+            c
+            for c in ("ci_low", "ci_high", "covered")
+            if any(c in f.columns for f in frames)
+        ]
     )
 
 
-def plot_standard_logistic() -> go.Figure:
-    df = standard_logistic()
-    return px.line(
-        df.to_pandas(),
-        x="x",
-        y="f(x)",
-        template="plotly_white",
-        title="$f(x) = \\frac{1}{1 + e^{-x}}$",
-    )
+def select(
+    df: FrameLike, blocks: Sequence[Hashable] | None, column: str = "Series"
+) -> pl.DataFrame:
+    """Keep rows whose label (or `column`) is in `blocks`; no-op when empty."""
+    frame = as_polars(df)
+    if not blocks:
+        return frame
+    if column not in frame.columns:
+        frame = with_label(frame)
+    values = pl.Series(list(blocks)).cast(frame.get_column(column).dtype, strict=False)
+    return frame.filter(pl.col(column).is_in(values.drop_nulls().to_list()))

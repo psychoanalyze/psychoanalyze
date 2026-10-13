@@ -1,0 +1,42 @@
+"""Altair charts for psychophysics.
+
+All functions return Altair charts that render in notebooks, marimo, and the
+dashboard, and export with [`save`][psychoanalyze.plot.export.save].
+
+- [`psychometric`][psychoanalyze.plot.core.psychometric]: points, fitted curves,
+  thresholds, and credible bands, with linear/log/z-score axes.
+- [`link_functions`][psychoanalyze.plot.core.link_functions]: sigmoid shapes.
+- [`residuals`][psychoanalyze.plot.core.residuals],
+  [`recovery`][psychoanalyze.plot.core.recovery],
+  [`ecdf`][psychoanalyze.plot.core.ecdf]: diagnostics.
+- [`staircase`][psychoanalyze.plot.adaptive.staircase],
+  [`convergence`][psychoanalyze.plot.adaptive.convergence]: adaptive runs.
+"""
+
+from psychoanalyze.plot.adaptive import convergence, staircase
+from psychoanalyze.plot.core import (
+    default_color,
+    ecdf,
+    link_functions,
+    psychometric,
+    recovery,
+    residuals,
+)
+from psychoanalyze.plot.export import save, to_bytes
+from psychoanalyze.plot.theme import PALETTE, color_scale, use_theme
+
+__all__ = [
+    "PALETTE",
+    "color_scale",
+    "convergence",
+    "default_color",
+    "ecdf",
+    "link_functions",
+    "psychometric",
+    "recovery",
+    "residuals",
+    "save",
+    "staircase",
+    "to_bytes",
+    "use_theme",
+]

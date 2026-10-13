@@ -1,14 +1,94 @@
-"""Command-line interface for PsychoAnalyze."""
+"""Command-line interface for PsychoAnalyze.
 
+Run `psychoanalyze --help` for the command list. Every command reads and writes
+the formats supported by [`psychoanalyze.data.io`][psychoanalyze.data.io]
+(CSV, TSV, Parquet, JSON, NDJSON, ZIP, DuckDB), inferred from file extensions.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from pathlib import Path
+from typing import TYPE_CHECKING, Annotated, cast
+
+import numpy as np
+import polars as pl
 import typer
 
 import psychoanalyze
+from psychoanalyze.data import io as pa_io
+from psychoanalyze.data import points as pa_points
+from psychoanalyze.schemas import SCHEMAS, SchemaError
+
+if TYPE_CHECKING:
+    from psychoanalyze.fitting import ParamSpec
 
 app = typer.Typer(
     name="psychoanalyze",
     help="Interactive data simulation and analysis for psychophysics.",
     no_args_is_help=True,
+    rich_markup_mode="markdown",
 )
+
+
+class CIChoice(StrEnum):
+    """Interval methods for `fit`."""
+
+    wald = "wald"
+    bootstrap = "bootstrap"
+    none = "none"
+
+
+class Method(StrEnum):
+    """Adaptive procedures."""
+
+    staircase = "staircase"
+    weighted = "weighted"
+    psi = "psi"
+
+
+Output = Annotated[
+    Path | None,
+    typer.Option(
+        "--output", "-o", help="Write the result here (format from extension)."
+    ),
+]
+Link = Annotated[
+    str,
+    typer.Option(help="Sigmoid family: logit, probit, cloglog, weibull, quick, ..."),
+]
+Rate = Annotated[
+    str,
+    typer.Option(help="Fixed value, `free`, or `low,high` bounds."),
+]
+Seed = Annotated[int | None, typer.Option(help="Random seed for reproducibility.")]
+
+
+def _rate(text: str) -> ParamSpec:
+    value = text.strip().lower()
+    if value == "free":
+        return "free"
+    if "," in value:
+        low, high = (float(part) for part in value.split(",", 1))
+        return (low, high)
+    return float(value)
+
+
+def _show(df: pl.DataFrame, output: Path | None) -> None:
+    if output is not None:
+        pa_io.write(df, output)
+        typer.echo(f"Wrote {df.height} rows to {output}")
+        return
+    with pl.Config(tbl_rows=40, tbl_cols=20, tbl_width_chars=160, fmt_str_lengths=40):
+        typer.echo(df)
+
+
+def _read(path: Path) -> pl.DataFrame:
+    try:
+        return pa_io.read(path)
+    except (OSError, ValueError, KeyError) as exc:
+        typer.secho(f"Could not read {path}: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(2) from exc
 
 
 @app.callback()
@@ -20,3 +100,219 @@ def main() -> None:
 def version() -> None:
     """Print the installed PsychoAnalyze version."""
     typer.echo(psychoanalyze.__version__)
+
+
+@app.command()
+def simulate(
+    x0: Annotated[float, typer.Option(help="Population threshold.")] = 0.0,
+    k: Annotated[float, typer.Option(help="Population slope.")] = 1.0,
+    gamma: Annotated[float, typer.Option(help="Guess rate.")] = 0.0,
+    lam: Annotated[float, typer.Option(help="Lapse rate.")] = 0.0,
+    link: Link = "logistic",
+    levels: Annotated[int, typer.Option(help="Number of stimulus levels.")] = 7,
+    trials_per_level: Annotated[
+        int, typer.Option(help="Trials per level per block.")
+    ] = 20,
+    blocks: Annotated[int, typer.Option(help="Blocks per subject.")] = 1,
+    subjects: Annotated[int, typer.Option(help="Number of subjects.")] = 1,
+    block_sd: Annotated[float, typer.Option(help="Between-block threshold SD.")] = 0.0,
+    subject_sd: Annotated[
+        float, typer.Option(help="Between-subject threshold SD.")
+    ] = 0.0,
+    seed: Seed = None,
+    output: Output = None,
+    truth: Annotated[
+        Path | None, typer.Option(help="Also write the generating parameters here.")
+    ] = None,
+) -> None:
+    """Simulate a method-of-constant-stimuli experiment."""
+    sim = psychoanalyze.simulate(
+        psychoanalyze.Psychometric(x0=x0, k=k, gamma=gamma, lam=lam, link=link),
+        levels=levels,
+        trials_per_level=trials_per_level,
+        n_blocks=blocks,
+        subjects=subjects,
+        block_spread=block_sd,
+        subject_spread=subject_sd,
+        seed=seed,
+    )
+    if truth is not None:
+        pa_io.write(sim.truth, truth)
+    _show(sim.trials, output)
+
+
+@app.command()
+def validate(
+    path: Annotated[Path, typer.Argument(help="Data file to check.")],
+    schema: Annotated[
+        str, typer.Option(help=f"One of: {', '.join(SCHEMAS)}.")
+    ] = "trials",
+) -> None:
+    """Check a file against the data contract."""
+    df = _read(path)
+    if schema not in SCHEMAS:
+        typer.secho(f"Unknown schema {schema!r}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(2)
+    try:
+        valid = SCHEMAS[schema].validate(df)
+    except SchemaError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
+    columns = ", ".join(valid.columns)
+    typer.secho(
+        f"{path}: valid {schema} data ({valid.height} rows, columns: {columns})",
+        fg=typer.colors.GREEN,
+    )
+
+
+@app.command()
+def points(
+    path: Annotated[Path, typer.Argument(help="Trial data.")],
+    ci: Annotated[
+        str,
+        typer.Option(help="wilson, jeffreys, clopper-pearson, agresti-coull, wald."),
+    ] = "wilson",
+    output: Output = None,
+) -> None:
+    """Aggregate trials into points with binomial confidence intervals."""
+    try:
+        result = pa_points.from_trials(_read(path), ci=cast("pa_points.CIMethod", ci))
+    except SchemaError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
+    _show(result, output)
+
+
+@app.command()
+def fit(
+    paths: Annotated[
+        list[Path], typer.Argument(help="One or more trial or point files.")
+    ],
+    link: Link = "logistic",
+    gamma: Rate = "0",
+    lam: Rate = "0",
+    ci: Annotated[CIChoice, typer.Option(help="Interval method.")] = CIChoice.wald,
+    n_boot: Annotated[int, typer.Option(help="Bootstrap replicates.")] = 200,
+    seed: Seed = None,
+    output: Output = None,
+    plot: Annotated[
+        Path | None, typer.Option(help="Save a psychometric plot (svg/png/pdf/html).")
+    ] = None,
+) -> None:
+    """Fit a psychometric function to every block by maximum likelihood."""
+    frames = []
+    last = None
+    for path in paths:
+        try:
+            result = psychoanalyze.fit(
+                _read(path),
+                link=link,
+                gamma=_rate(gamma),
+                lam=_rate(lam),
+                ci=None if ci is CIChoice.none else ci.value,  # type: ignore[arg-type]
+                n_boot=n_boot,
+                seed=seed,
+            )
+        except (SchemaError, ValueError) as exc:
+            typer.secho(f"{path}: {exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(1) from exc
+        params = result.params
+        if len(paths) > 1:
+            params = params.with_columns(pl.lit(path.name).alias("Source"))
+        frames.append(params)
+        last = result
+    combined = pl.concat(frames, how="diagonal_relaxed")
+    if plot is not None and last is not None:
+        psychoanalyze.plot.save(last.plot(), plot)
+        typer.echo(f"Saved plot to {plot}")
+    _show(combined, output)
+
+
+@app.command()
+def compare(
+    path: Annotated[Path, typer.Argument(help="Trial or point data.")],
+    links: Annotated[
+        str, typer.Option(help="Comma-separated families.")
+    ] = "logistic,normal,gumbel,weibull",
+    gamma: Rate = "0",
+    lam: Rate = "0",
+    output: Output = None,
+) -> None:
+    """Compare sigmoid families by AIC and BIC."""
+    table = psychoanalyze.compare_links(
+        _read(path),
+        links=[name.strip() for name in links.split(",") if name.strip()],
+        gamma=_rate(gamma),
+        lam=_rate(lam),
+    )
+    _show(table, output)
+
+
+@app.command()
+def plot(
+    path: Annotated[Path, typer.Argument(help="Trial or point data.")],
+    output: Annotated[
+        Path, typer.Option("--output", "-o", help="svg, png, pdf, html, or json.")
+    ],
+    link: Link = "logistic",
+    gamma: Rate = "0",
+    lam: Rate = "0",
+    log_x: Annotated[bool, typer.Option(help="Log intensity axis.")] = False,
+    title: Annotated[str | None, typer.Option(help="Chart title.")] = None,
+) -> None:
+    """Fit and plot psychometric functions."""
+    result = psychoanalyze.fit(
+        _read(path), link=link, gamma=_rate(gamma), lam=_rate(lam), ci=None
+    )
+    psychoanalyze.plot.use_theme()
+    chart = psychoanalyze.plot.psychometric(
+        fit=result, x_scale="log" if log_x else "linear", title=title, interactive=False
+    )
+    psychoanalyze.plot.save(chart, output)
+    typer.echo(f"Saved plot to {output}")
+
+
+@app.command()
+def adaptive(
+    method: Annotated[Method, typer.Option(help="Adaptive procedure.")] = Method.psi,
+    x0: Annotated[float, typer.Option(help="Simulated observer's threshold.")] = 0.0,
+    k: Annotated[float, typer.Option(help="Simulated observer's slope.")] = 1.0,
+    gamma: Annotated[
+        float, typer.Option(help="Simulated observer's guess rate.")
+    ] = 0.0,
+    lam: Annotated[float, typer.Option(help="Simulated observer's lapse rate.")] = 0.0,
+    link: Link = "logistic",
+    trials: Annotated[int, typer.Option(help="Number of trials.")] = 100,
+    low: Annotated[float, typer.Option(help="Lowest stimulus level.")] = -4.0,
+    high: Annotated[float, typer.Option(help="Highest stimulus level.")] = 4.0,
+    start: Annotated[
+        float | None, typer.Option(help="Staircase start (default: high).")
+    ] = None,
+    step: Annotated[float, typer.Option(help="Staircase step size.")] = 0.5,
+    target: Annotated[float, typer.Option(help="Weighted staircase target.")] = 0.75,
+    seed: Seed = None,
+    output: Output = None,
+) -> None:
+    """Run an adaptive procedure against a simulated observer."""
+    observer = psychoanalyze.Psychometric(x0=x0, k=k, gamma=gamma, lam=lam, link=link)
+    proc: psychoanalyze.adaptive.Procedure
+    if method is Method.psi:
+        proc = psychoanalyze.adaptive.PsiMethod(
+            levels=np.linspace(low, high, 41), gamma=gamma, link=link
+        )
+    elif method is Method.weighted:
+        proc = psychoanalyze.adaptive.Staircase.weighted(
+            start=high if start is None else start, step=step, target=target
+        )
+    else:
+        proc = psychoanalyze.adaptive.Staircase.transformed(
+            start=high if start is None else start, step=step, n_down=3
+        )
+    history = psychoanalyze.adaptive.run(proc, observer, trials, seed=seed)
+    estimate = ", ".join(f"{key}={value:.4g}" for key, value in proc.estimate().items())
+    typer.echo(f"{method.value}: {estimate}", err=output is None)
+    _show(history, output)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    app()
