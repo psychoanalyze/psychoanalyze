@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, Literal
 
 import altair as alt
 import numpy as np
@@ -16,6 +17,7 @@ from psychoanalyze.plot.theme import (
     POINT_SIZE,
     SURFACE,
     clean,
+    color_scale,
 )
 from psychoanalyze.schemas import as_polars
 
@@ -27,6 +29,13 @@ if TYPE_CHECKING:
     from psychoanalyze.schemas import FrameLike
 
 Axis = Literal["linear", "log"]
+
+
+def _scale(kind: Axis, **options: Any) -> alt.Scale:
+    """A scale of `kind` without zero; `zero` only applies to linear scales."""
+    if kind == "linear":
+        options.setdefault("zero", False)
+    return alt.Scale(type=kind, **options)
 
 
 def _scatter(
@@ -43,13 +52,11 @@ def _scatter(
     y_domain: Sequence[float] | None = None,
 ) -> list[alt.Chart]:
     y_scale_spec = (
-        alt.Scale(type=y_scale, zero=False, domain=list(y_domain))
+        _scale(y_scale, domain=list(y_domain))
         if y_domain is not None
-        else alt.Scale(type=y_scale, zero=False)
+        else _scale(y_scale)
     )
-    x_enc = alt.X(
-        f"{x}:Q", title=x, scale=alt.Scale(type=x_scale, zero=False, nice=False)
-    )
+    x_enc = alt.X(f"{x}:Q", title=x, scale=_scale(x_scale, nice=False))
     y_enc = alt.Y(f"{y}:Q", title=y, scale=y_scale_spec)
     layers: list[alt.Chart] = []
     if ci is not None and ci[0] in df.columns:
@@ -79,7 +86,7 @@ def _scatter(
 
 def weber(
     data: FrameLike,
-    fit: WeberFit | None = None,
+    fit: WeberFit | Mapping[Any, WeberFit] | None = None,
     *,
     standard: str = "Standard",
     jnd: str = "threshold",
@@ -101,7 +108,9 @@ def weber(
     Args:
         data: JND table with standard intensities and thresholds.
         fit: A fit from
-            [`psychoanalyze.analysis.weber.fit`][psychoanalyze.analysis.weber.fit].
+            [`psychoanalyze.analysis.weber.fit`][psychoanalyze.analysis.weber.fit],
+            or fits keyed by the values of `color` (e.g. one per subject), each
+            drawn in its group's color.
         standard: Column of standard intensities.
         jnd: Column of just-noticeable differences.
         color: Column to color by; defaults to `Subject` when several.
@@ -137,46 +146,72 @@ def weber(
         tooltip=tooltip,
         ci=("ci_low", "ci_high"),
     )
-    if fit is not None:
-        xs = df.get_column(standard).drop_nulls().to_numpy()
-        positive = xs[xs > 0]
-        lo, hi = (
-            (float(positive.min()), float(positive.max()))
-            if positive.size
-            else (1e-3, 1.0)
-        )
-        grid = np.geomspace(lo, hi, 100)
-        lines = [
-            pl.DataFrame(
-                {standard: grid, jnd: fit.predict(grid), "Model": f"fit ({fit.model})"}
+    fits: dict[Any, WeberFit] = (
+        dict(fit) if isinstance(fit, Mapping) else {} if fit is None else {None: fit}
+    )
+    if fits:
+        fit_label = f"fit ({next(iter(fits.values())).model})"
+        lines = []
+        for group, one in fits.items():
+            rows = (
+                df
+                if group is None or not color_field
+                else df.filter(pl.col(color_field) == group)
             )
-        ]
-        if weber_line and fit.model == "power":
-            center = float(np.exp(np.mean(np.log(positive)))) if positive.size else 1.0
-            k_equiv = fit.k * center ** (fit.beta - 1)
-            lines.append(
+            xs = rows.get_column(standard).drop_nulls().to_numpy()
+            positive = xs[xs > 0]
+            lo, hi = (
+                (float(positive.min()), float(positive.max()))
+                if positive.size
+                else (1e-3, 1.0)
+            )
+            grid = np.geomspace(lo, hi, 100)
+            parts = [
                 pl.DataFrame(
-                    {standard: grid, jnd: k_equiv * grid, "Model": "Weber's law"}
+                    {standard: grid, jnd: one.predict(grid), "Model": fit_label}
                 )
-            )
-        curve = clean(pl.concat(lines))
+            ]
+            if weber_line and one.model == "power":
+                center = (
+                    float(np.exp(np.mean(np.log(positive)))) if positive.size else 1.0
+                )
+                k_equiv = one.k * center ** (one.beta - 1)
+                parts.append(
+                    pl.DataFrame(
+                        {standard: grid, jnd: k_equiv * grid, "Model": "Weber's law"}
+                    )
+                )
+            frame = pl.concat(parts)
+            if group is not None and color_field:
+                frame = frame.with_columns(pl.lit(group).alias(color_field))
+            lines.append(frame)
+        curve = clean(pl.concat(lines, how="diagonal_relaxed"))
         if log_log:
             curve = curve.filter(pl.col(jnd) > 0)
+        grouped = color_field is not None and color_field in curve.columns
         layers.append(
             alt.Chart(curve)
             .mark_line(strokeWidth=LINE_WIDTH)
             .encode(
-                x=alt.X(f"{standard}:Q", scale=alt.Scale(type=scale, zero=False)),
-                y=alt.Y(f"{jnd}:Q", scale=alt.Scale(type=scale, zero=False)),
+                x=alt.X(f"{standard}:Q", scale=_scale(scale)),
+                y=alt.Y(f"{jnd}:Q", scale=_scale(scale)),
                 strokeDash=alt.StrokeDash(
                     "Model:N",
                     scale=alt.Scale(
-                        domain=[f"fit ({fit.model})", "Weber's law"],
-                        range=[[1, 0], [6, 4]],
+                        domain=[fit_label, "Weber's law"], range=[[1, 0], [6, 4]]
                     ),
                     title="Model",
                 ),
-                color=alt.value(INK_SECONDARY),
+                color=(
+                    alt.Color(
+                        f"{color_field}:N",
+                        scale=color_scale(domain),
+                        legend=alt.Legend(title=color_field, symbolOpacity=1),
+                    )
+                    if grouped
+                    else alt.value(INK_SECONDARY)
+                ),
+                detail=f"{color_field}:N" if grouped else alt.Undefined,
             )
         )
     chart = alt.layer(*layers).properties(width=width, height=height)
@@ -261,9 +296,7 @@ def strength_duration(
         hi = max(float(xs.max()), fit.chronaxie) * 1.2
         grid = np.geomspace(lo, hi, 200)
         curve = pl.DataFrame({pulse_width: grid, threshold: fit.predict(grid)})
-        x_enc = alt.X(
-            f"{pulse_width}:Q", scale=alt.Scale(type=x_scale, zero=False, nice=False)
-        )
+        x_enc = alt.X(f"{pulse_width}:Q", scale=_scale(x_scale, nice=False))
         layers.append(
             alt.Chart(curve)
             .mark_line(strokeWidth=LINE_WIDTH, color=INK_SECONDARY)
@@ -378,7 +411,7 @@ def thresholds_over_time(
             alt.Chart(lines)
             .mark_line(strokeWidth=LINE_WIDTH, opacity=0.8, clip=True)
             .encode(
-                x=alt.X(f"{x}:Q", scale=alt.Scale(type=x_scale, zero=False)),
+                x=alt.X(f"{x}:Q", scale=_scale(x_scale)),
                 y=alt.Y(
                     f"{y}:Q",
                     scale=alt.Scale(

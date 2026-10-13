@@ -9,6 +9,7 @@ import numpy as np
 import polars as pl
 
 from psychoanalyze.data import points as pa_points
+from psychoanalyze.data.blocks import key_columns
 from psychoanalyze.data.blocks import label as block_label
 from psychoanalyze.data.views import scale as scale_values
 from psychoanalyze.links import get_link
@@ -52,6 +53,30 @@ def _series(df: pl.DataFrame, keys: Sequence[str]) -> pl.DataFrame:
     return clean(df.with_columns(block_label(df, present)))
 
 
+def _true_curves(
+    truth: FrameLike, reference: pl.DataFrame, keys: Sequence[str], n: int = 120
+) -> pl.DataFrame:
+    """Generating psychometric functions across the plotted intensity range."""
+    table = as_polars(truth)
+    present = [k for k in keys if k in table.columns]
+    x = reference.get_column(INTENSITY).to_numpy().astype(float)
+    lo, hi = float(np.nanmin(x)), float(np.nanmax(x))
+    frames = []
+    for row in table.iter_rows(named=True):
+        psi = Psychometric.from_dict(row)
+        grid = (
+            np.geomspace(lo, hi, n)
+            if get_link(psi.link).log_x and lo > 0
+            else np.linspace(lo, hi, n)
+        )
+        frames.append(
+            pl.DataFrame({INTENSITY: grid, "psi": psi(grid)}).with_columns(
+                key_columns(present, [row[k] for k in present], table.schema)
+            )
+        )
+    return pl.concat(frames).with_columns(pl.lit("true").alias("Curve"))
+
+
 def default_color(df: pl.DataFrame) -> str | None:
     """Pick the coloring key: `Subject` when several, else `Block`, else none."""
     if "Subject" in df.columns and df.get_column("Subject").n_unique() > 1:
@@ -70,7 +95,7 @@ def _color_encoding(
     return alt.Color(
         f"{field}:N",
         scale=color_scale(domain),
-        legend=alt.Legend(title=field) if legend else None,
+        legend=alt.Legend(title=field, symbolOpacity=1) if legend else None,
     )
 
 
@@ -78,7 +103,9 @@ def psychometric(  # noqa: C901, PLR0912, PLR0915
     points: FrameLike | None = None,
     fit: FitResult | FrameLike | None = None,
     *,
-    band: FrameLike | None = None,
+    band: FrameLike | Literal[False] | None = None,
+    truth: FrameLike | None = None,
+    blocks: Sequence[str] | None = None,
     color: str | None = None,
     domain: Sequence[Any] | None = None,
     x_scale: XScale = "linear",
@@ -101,7 +128,13 @@ def psychometric(  # noqa: C901, PLR0912, PLR0915
             with its credible bands; or a table of curves with `Intensity` and
             `psi` (plus hierarchy keys).
         band: Credible or confidence band: `Intensity`, `lower`, `upper` (plus
-            hierarchy keys).
+            hierarchy keys). Bayesian fits supply their own unless this is
+            `False`.
+        truth: Generating parameters per block (`x0`, `k`, `gamma`, `lambda`,
+            optional `link`, plus hierarchy keys), drawn as dashed curves in
+            each block's color.
+        blocks: Block labels (as in the `Series` column) to show; all when
+            omitted. Colors stay with their blocks.
         color: Column to color by; defaults to `Subject` when there are several
             subjects, otherwise `Block`.
         domain: Stable color domain, so filtering never repaints series.
@@ -140,6 +173,8 @@ def psychometric(  # noqa: C901, PLR0912, PLR0915
         rules = params.select([*fit.keys, *rule_columns])
     elif fit is not None:
         curves = as_polars(fit)
+    if band is False:
+        band = None
     pts = pa_points.ensure(points) if points is not None else None
     frames = [f for f in (pts, curves) if f is not None]
     if not frames:
@@ -147,6 +182,9 @@ def psychometric(  # noqa: C901, PLR0912, PLR0915
         raise ValueError(msg)
     keys = list(dict.fromkeys(k for f in frames for k in group_keys(f)))
     color_field = color if color is not None else default_color(frames[0])
+    if domain is None and color_field is not None and color_field in frames[0].columns:
+        # Colors follow blocks, not their rank, when blocks are filtered.
+        domain = frames[0].get_column(color_field).unique().sort().to_list()
 
     center = spread = None
     if units == "z":
@@ -159,10 +197,13 @@ def psychometric(  # noqa: C901, PLR0912, PLR0915
             return scale_values(values, "z", center=center, spread=spread)
         return np.asarray(values, dtype=float)
 
+    def chosen(df: pl.DataFrame) -> pl.DataFrame:
+        return df.filter(pl.col("Series").is_in(list(blocks))) if blocks else df
+
     def prepare(
         df: pl.DataFrame, columns: Sequence[str] = (INTENSITY,)
     ) -> pl.DataFrame:
-        out = _series(df, keys)
+        out = chosen(_series(df, keys))
         out = out.with_columns(
             pl.Series(c, to_units(out.get_column(c).to_numpy()))
             for c in columns
@@ -199,6 +240,23 @@ def psychometric(  # noqa: C901, PLR0912, PLR0915
             alt.when(selection).then(alt.value(base)).otherwise(alt.value(base * 0.15))
         )
 
+    # One color encoding for every layer: Vega-Lite drops a shared legend when
+    # any layer disables it.
+    colors = _color_encoding(color_field, domain)
+    true_curves = (
+        _true_curves(truth, curves if curves is not None else pts, keys)
+        if truth is not None and (curves is not None or pts is not None)
+        else None
+    )
+    dashes = (
+        alt.StrokeDash(
+            "Curve:N",
+            scale=alt.Scale(domain=["fitted", "true"], range=[[1, 0], [6, 4]]),
+            legend=alt.Legend(title=None),
+        )
+        if true_curves is not None
+        else alt.Undefined
+    )
     layers: list[alt.Chart] = []
     if band is not None:
         band_df = prepare(as_polars(band))
@@ -209,12 +267,32 @@ def psychometric(  # noqa: C901, PLR0912, PLR0915
                 x=x_enc,
                 y=alt.Y("lower:Q", scale=alt.Scale(domain=[0, 1])),
                 y2="upper:Q",
-                color=_color_encoding(color_field, domain, legend=False),
+                color=colors,
                 detail="Series:N",
+            )
+        )
+    if true_curves is not None:
+        true_df = prepare(true_curves).rename({"psi": HIT_RATE})
+        layers.append(
+            alt.Chart(true_df)
+            .mark_line(strokeWidth=1.5, interpolate="monotone", opacity=0.8)
+            .encode(
+                x=x_enc,
+                y=y_enc,
+                color=colors,
+                detail="Series:N",
+                strokeDash=dashes,
+                tooltip=[
+                    alt.Tooltip("Series:N", title="Block"),
+                    alt.Tooltip(f"{INTENSITY}:Q", format=".3~g"),
+                    alt.Tooltip(f"{HIT_RATE}:Q", title="true ψ(x)", format=".3f"),
+                ],
             )
         )
     if curves is not None:
         curve_df = prepare(curves).rename({"psi": HIT_RATE})
+        if true_curves is not None:
+            curve_df = curve_df.with_columns(pl.lit("fitted").alias("Curve"))
         layers.append(
             alt.Chart(curve_df)
             .mark_line(
@@ -223,9 +301,10 @@ def psychometric(  # noqa: C901, PLR0912, PLR0915
             .encode(
                 x=x_enc,
                 y=y_enc,
-                color=_color_encoding(color_field, domain),
+                color=colors,
                 detail="Series:N",
                 opacity=faded(),
+                strokeDash=dashes,
                 tooltip=[
                     alt.Tooltip("Series:N", title="Block"),
                     alt.Tooltip(f"{INTENSITY}:Q", format=".3~g"),
@@ -234,13 +313,15 @@ def psychometric(  # noqa: C901, PLR0912, PLR0915
             )
         )
     if thresholds and rules is not None:
-        rule_df = _series(rules, keys).with_columns(
+        rule_df = chosen(_series(rules, keys))
+        rule_df = rule_df.with_columns(
             pl.Series(
                 "psi_at",
                 [
                     float(Psychometric.from_dict(r)(r["threshold"]))
-                    for r in rules.iter_rows(named=True)
+                    for r in rule_df.iter_rows(named=True)
                 ],
+                dtype=pl.Float64,
             )
         )
         rule_df = rule_df.with_columns(
@@ -256,7 +337,7 @@ def psychometric(  # noqa: C901, PLR0912, PLR0915
                 x=x_enc,
                 y=alt.Y("baseline:Q", scale=alt.Scale(domain=[0, 1])),
                 y2=alt.Y2("psi_at:Q"),
-                color=_color_encoding(color_field, domain, legend=False),
+                color=colors,
                 tooltip=[
                     alt.Tooltip("Series:N", title="Block"),
                     alt.Tooltip("threshold:Q", title="Threshold x₀", format=".3~g"),
@@ -274,7 +355,7 @@ def psychometric(  # noqa: C901, PLR0912, PLR0915
                     x=x_enc,
                     y=alt.Y(f"{CI_LOW}:Q", scale=alt.Scale(domain=[0, 1])),
                     y2=f"{CI_HIGH}:Q",
-                    color=_color_encoding(color_field, domain, legend=False),
+                    color=colors,
                     opacity=faded(0.6),
                 )
             )
@@ -309,7 +390,7 @@ def psychometric(  # noqa: C901, PLR0912, PLR0915
             .encode(
                 x=x_enc,
                 y=y_enc,
-                color=_color_encoding(color_field, domain),
+                color=colors,
                 size=size,
                 opacity=faded(),
                 tooltip=tooltip,
@@ -437,8 +518,18 @@ def recovery(
     has_ci = "ci_low" in df.columns
     base = alt.Chart(df)
     identity = base.mark_line(color=MUTED, strokeWidth=1).encode(
-        x=alt.X("true:Q", title="True value", scale=alt.Scale(zero=False)),
-        y=alt.Y("true:Q", title="Estimate", scale=alt.Scale(zero=False)),
+        x=alt.X(
+            "true:Q",
+            title="True value",
+            scale=alt.Scale(zero=False),
+            axis=alt.Axis(format="~g"),
+        ),
+        y=alt.Y(
+            "true:Q",
+            title="Estimate",
+            scale=alt.Scale(zero=False),
+            axis=alt.Axis(format="~g"),
+        ),
     )
     layers = [identity]
     if has_ci:

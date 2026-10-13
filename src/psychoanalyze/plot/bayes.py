@@ -9,7 +9,7 @@ show the first few blocks unless `blocks` names the ones to show.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import altair as alt
 import numpy as np
@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from psychoanalyze.bayes.compare import Sensitivity
+    from psychoanalyze.bayes.grid import GridPosterior
     from psychoanalyze.bayes.workflow import BayesFit
     from psychoanalyze.schemas import FrameLike
 
@@ -257,6 +258,92 @@ def posterior(
             .encode(x=x, y=y, strokeDash=dash)
         )
     return alt.layer(*layers).properties(width=width, height=height)
+
+
+def grid_marginals(
+    posterior: GridPosterior,
+    *,
+    parameters: Sequence[str] = ("x0", "k", "gamma", "lam"),
+    width: int = 200,
+    height: int = 140,
+) -> alt.FacetChart:
+    """Marginal posterior densities of a grid posterior, over their priors.
+
+    Fixed parameters are skipped. Each panel has its own axes.
+
+    Args:
+        posterior: A [`GridPosterior`][psychoanalyze.bayes.grid.GridPosterior].
+        parameters: Parameters to show.
+        width: Panel width.
+        height: Panel height.
+    """
+    frames = []
+    for name in parameters:
+        values, probs = posterior.marginal(name)
+        if values.size < 2:  # noqa: PLR2004
+            continue
+        density = probs / np.gradient(values)
+        prior = _grid_prior(posterior, name, values)
+        label = _title(name)
+        frames.append(
+            pl.DataFrame(
+                {
+                    "value": values,
+                    "density": density,
+                    "Curve": "posterior",
+                    "Parameter": label,
+                }
+            )
+        )
+        if prior is not None:
+            frames.append(
+                pl.DataFrame(
+                    {
+                        "value": values,
+                        "density": prior,
+                        "Curve": "prior",
+                        "Parameter": label,
+                    }
+                )
+            )
+    data = clean(pl.concat(frames))
+    order = data.get_column("Parameter").unique(maintain_order=True).to_list()
+    base = alt.Chart().encode(
+        x=alt.X("value:Q", title=None, scale=alt.Scale(zero=False, nice=False)),
+        y=alt.Y("density:Q", title="Density"),
+    )
+    layers = alt.layer(
+        base.transform_filter(alt.datum.Curve == "posterior").mark_area(
+            color=PALETTE[0], opacity=BAND_OPACITY * 2, line={"color": PALETTE[0]}
+        ),
+        base.transform_filter(alt.datum.Curve == "prior").mark_line(
+            color=MUTED, strokeDash=[6, 4], strokeWidth=1.5
+        ),
+        data=data,
+    )
+    return (
+        layers.properties(width=width, height=height)
+        .facet(column=alt.Column("Parameter:N", title=None, sort=order))
+        .resolve_scale(x="independent", y="independent")
+    )
+
+
+def _grid_prior(
+    posterior: GridPosterior, name: str, values: np.ndarray
+) -> np.ndarray | None:
+    """Prior density of a grid parameter on the values' own scale."""
+    priors = posterior.priors
+    if name == "x0":
+        link = posterior.link
+        t = link.transform(values)
+        density = priors.x0.pdf(t) if priors.x0 is not None else None
+        if density is not None and link.log_x:
+            density = density / values  # change of variables from log x0 to x0
+        return density
+    prior = getattr(priors, name, None)
+    if prior is None or isinstance(prior, int | float):
+        return None
+    return prior.pdf(values)
 
 
 def trace(
@@ -502,32 +589,67 @@ def prior_predictive(
     """
     chosen = block if block is not None else fit.design.block_labels[0]
     curves = with_label(fit.prior_curves(n_draws=n_draws), fit.design.keys)
-    curves = clean(curves.filter(pl.col("Series") == chosen))
-    x = alt.X(f"{INTENSITY}:Q", title=INTENSITY, scale=alt.Scale(zero=False))
+    points = _observed(fit).filter(pl.col("Series") == chosen) if observed else None
+    return spaghetti(
+        curves.filter(pl.col("Series") == chosen),
+        points,
+        title=f"Prior predictive curves · {chosen}",
+        width=width,
+        height=height,
+    )
+
+
+def spaghetti(
+    curves: FrameLike,
+    points: FrameLike | None = None,
+    *,
+    title: str | None = None,
+    x_scale: Literal["linear", "log"] = "linear",
+    width: int | str = 460,
+    height: int | str = 300,
+) -> alt.LayerChart:
+    """Many sampled psychometric curves (e.g. from the prior) over observed data.
+
+    Args:
+        curves: `draw`, `Intensity`, and `psi`.
+        points: Observed points (`Intensity` and `Hits`/`n trials` or `Hit Rate`).
+        title: Chart title.
+        x_scale: `linear` or `log` intensity axis.
+        width: Chart width.
+        height: Chart height.
+    """
+    x = alt.X(
+        f"{INTENSITY}:Q",
+        title=INTENSITY,
+        scale=alt.Scale(type=x_scale, zero=False, nice=False),
+    )
     y = alt.Y("psi:Q", title="P(yes)", scale=alt.Scale(domain=[0, 1]))
     layers: list[alt.Chart] = [
-        alt.Chart(curves)
-        .mark_line(strokeWidth=1, opacity=0.4, color=PALETTE[0])
+        alt.Chart(clean(as_polars(curves)))
+        .mark_line(strokeWidth=1, opacity=0.35, color=PALETTE[0])
         .encode(x=x, y=y, detail="draw:N")
     ]
-    if observed:
-        points = _observed(fit).filter(pl.col("Series") == chosen)
-        layers.append(
-            alt.Chart(points)
-            .mark_circle(size=POINT_SIZE, color=INK_SECONDARY, opacity=0.9)
-            .encode(
-                x=x,
-                y=alt.Y(f"{HIT_RATE}:Q"),
-                tooltip=[
-                    alt.Tooltip(f"{INTENSITY}:Q", format=".3~g"),
-                    alt.Tooltip(f"{HIT_RATE}:Q", format=".2f"),
-                    f"{N_TRIALS}:Q",
-                ],
+    if points is not None:
+        observed = as_polars(points)
+        if HIT_RATE not in observed.columns:
+            observed = observed.with_columns(
+                (pl.col(HITS) / pl.col(N_TRIALS)).alias(HIT_RATE)
             )
+        if x_scale == "log":
+            observed = observed.filter(pl.col(INTENSITY) > 0)
+        tooltip = [
+            alt.Tooltip(f"{INTENSITY}:Q", format=".3~g"),
+            alt.Tooltip(f"{HIT_RATE}:Q", format=".2f"),
+        ]
+        if N_TRIALS in observed.columns:
+            tooltip.append(alt.Tooltip(f"{N_TRIALS}:Q"))
+        layers.append(
+            alt.Chart(clean(observed))
+            .mark_circle(size=POINT_SIZE, color=INK_SECONDARY, opacity=0.9)
+            .encode(x=x, y=alt.Y(f"{HIT_RATE}:Q"), tooltip=tooltip)
         )
-    return alt.layer(*layers).properties(
-        width=width, height=height, title=f"Prior predictive curves · {chosen}"
-    )
+    chart = alt.layer(*layers).properties(width=width, height=height)
+    return chart.properties(title=title) if title else chart
 
 
 def posterior_predictive(
@@ -729,10 +851,12 @@ __all__ = [
     "MAX_TRACE_ROWS",
     "compare",
     "forest",
+    "grid_marginals",
     "posterior",
     "posterior_predictive",
     "prior_predictive",
     "sensitivity",
     "shrinkage",
+    "spaghetti",
     "trace",
 ]

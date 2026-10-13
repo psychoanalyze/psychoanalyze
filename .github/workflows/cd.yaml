@@ -1,43 +1,52 @@
 name: Deploy
 
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: pages-${{ github.event.pull_request.number || 'deploy' }}
+  group: pages
   cancel-in-progress: false
 
 jobs:
   build:
+    name: Build the site
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10
 
-      - name: Export marimo app (HTML/WASM)
+      - run: uv sync --extra app
+
+      # Builds the PsychoAnalyze wheel and exports the dashboard to WebAssembly
+      # with that wheel, so the browser runs this commit's code.
+      - name: Export the dashboard
+        run: uv run python scripts/export_dashboard.py _site/app
+
+      - name: Point the site root at the dashboard
         run: |
-          uv run --locked pytest -q
-          uv run --locked psychoanalyze version
-          uv run --locked python -c "from psychoanalyze.dashboard import app; app.run()"
-          uv run --locked marimo export html-wasm nbs/app.py -o _site
-          test -s _site/index.html
-          echo "# Prevent Jekyll processing" > _site/.nojekyll
+          cat > _site/index.html <<'HTML'
+          <!doctype html>
+          <html lang="en">
+            <meta charset="utf-8">
+            <meta http-equiv="refresh" content="0; url=app/">
+            <title>PsychoAnalyze</title>
+            <a href="app/">Open the PsychoAnalyze dashboard</a>
+          </html>
+          HTML
+          touch _site/.nojekyll
 
-      - name: Upload Pages artifact
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
   deploy:
-    if: github.event_name != 'pull_request'
+    name: Deploy to GitHub Pages
     needs: build
     runs-on: ubuntu-latest
     environment:
@@ -47,6 +56,5 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - id: deployment
+        uses: actions/deploy-pages@v5

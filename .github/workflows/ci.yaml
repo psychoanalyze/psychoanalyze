@@ -24,6 +24,7 @@ jobs:
       - run: uv run ruff check --output-format=github
       - run: uv run ruff format --check
       - run: uv run ty check
+      - run: uv run marimo check src/psychoanalyze/dashboard/app.py
 
   test:
     name: Tests (Python ${{ matrix.python-version }})
@@ -64,7 +65,7 @@ jobs:
       - run: uv run pytest -m slow
 
   build:
-    name: Build distributions
+    name: Build distributions and the dashboard
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -74,3 +75,6 @@ jobs:
         with:
           name: dist
           path: dist/
+      - run: uv sync --extra app
+      - name: Export the dashboard to WebAssembly
+        run: uv run python scripts/export_dashboard.py _site/app
