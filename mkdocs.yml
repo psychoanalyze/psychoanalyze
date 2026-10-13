@@ -1,95 +1,168 @@
 site_name: PsychoAnalyze
-site_url: https://docs.psychoanalyze.io
+site_description: Interactive data simulation and analysis for psychophysics.
+site_url: https://psychoanalyze.github.io/psychoanalyze/
+repo_url: https://github.com/psychoanalyze/psychoanalyze
+repo_name: psychoanalyze/psychoanalyze
+edit_uri: edit/main/docs/
+copyright: Copyright &copy; Ty Schlichenmeyer · MIT License
+
 theme:
   name: material
-  icon:
-    logo: material/chart-bell-curve-cumulative
+  custom_dir: docs/overrides
+  logo: assets/logo_transparent_100x100.png
   favicon: assets/logo_bgwhite.png
   palette:
     - media: "(prefers-color-scheme: light)"
-      primary: teal
       scheme: default
+      primary: custom
+      accent: custom
       toggle:
-        icon: material/toggle-switch-off-outline
+        icon: material/weather-night
         name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
-      primary: teal
       scheme: slate
+      primary: custom
+      accent: custom
       toggle:
-        icon: material/toggle-switch
+        icon: material/weather-sunny
         name: Switch to light mode
   features:
-    - navigation.instant
-    - navigation.tracking
-    - navigation.tabs
-    - navigation.tabs.sticky
-    - navigation.indexes
-    - toc.follow
-    - content.action.edit
-    - content.code.copy
     - announce.dismiss
-  custom_dir: docs/overrides
+    - content.action.edit
+    - content.code.annotate
+    - content.code.copy
+    - navigation.indexes
+    - navigation.instant
+    - navigation.sections
+    - navigation.tabs
+    - navigation.top
+    - navigation.tracking
+    - search.highlight
+    - search.suggest
+    - toc.follow
+
 plugins:
-- search
-- mkdocstrings:
-    handlers:
-      python:
-        options:
-          show_root_heading: true
-          show_submodules: true
-          members_order: source
-repo_url: https://github.com/psychoanalyze/psychoanalyze
-edit_uri: edit/main/docs/
+  - search
+  - markdown-exec
+  - mkdocstrings:
+      default_handler: python
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: google
+            filters: ["!^_"]
+            heading_level: 2
+            members_order: source
+            merge_init_into_class: true
+            separate_signature: true
+            show_root_full_path: false
+            show_root_heading: true
+            show_signature_annotations: true
+            show_source: false
+            show_symbol_type_heading: true
+            show_symbol_type_toc: true
+            signature_crossrefs: true
+
 markdown_extensions:
+  - abbr
   - admonition
+  - attr_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      title: On this page
+  - pymdownx.arithmatex:
+      generic: true
   - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
   - pymdownx.highlight:
       anchor_linenums: true
       line_spans: __span
       pygments_lang_class: true
   - pymdownx.inlinehilite
-  - pymdownx.snippets
+  - pymdownx.keys
+  - pymdownx.snippets:
+      base_path: [.]
+      check_paths: true
   - pymdownx.superfences
   - pymdownx.tabbed:
       alternate_style: true
-  - tables
-  - toc:
-      permalink: true
-      title: On this page
-  - footnotes
-  - attr_list
-  - md_in_html
-  - pymdownx.emoji:
-      emoji_index: !!python/name:materialx.emoji.twemoji
-      emoji_generator: !!python/name:materialx.emoji.to_svg
-watch:
-  - psychoanalyze
-  - tests
-nav:
-  - Getting Started:
-    - 'index.md'
-    - Dashboard:
-      - 'dashboard/index.md'
-      - Input Panel: 'dashboard/input.md'
-      - Visualization Panel: 'dashboard/viz.md'
-      - Output Panel: 'dashboard/output.md'
-      - Strength-Duration Analysis: 'dashboard/strength_duration.md'
-      - Weber's Law Analysis: 'dashboard/weber.md'
-    - Notebooks: 'notebooks.md'
-    - Contributing: 'contributing.md'
-    - Developers:
-      - Environment: 'environment.md'
-      - API Reference: 'api.md'
-      - Testing Reference: 'tests.md'
-      - Agent Orchestration: 'agent-orchestration.md'
-  - API Reference:
-    - Psychoanalyze: 'api.md'
-    - Testing Reference: 'tests.md'
+
+extra_css:
+  - stylesheets/extra.css
+  - https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.7/katex.min.css
 extra_javascript:
   - javascripts/katex.js
   - https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.7/katex.min.js
   - https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.7/contrib/auto-render.min.js
-extra_css:
-  - https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.7/katex.min.css
+
 extra:
-  homepage: https://psychoanalyze.io
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/psychoanalyze/psychoanalyze
+    - icon: fontawesome/brands/python
+      link: https://pypi.org/project/psychoanalyze/
+
+exclude_docs: |
+  CNAME
+  figures/
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+watch:
+  - src
+  - README.md
+  - CHANGELOG.md
+  - CONTRIBUTING.md
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - User guide:
+      - guide/index.md
+      - Data: guide/data.md
+      - Psychometric functions: guide/psychometric.md
+      - Simulation: guide/simulation.md
+      - Maximum likelihood: guide/fitting.md
+      - Bayesian workflow: guide/bayes.md
+      - Adaptive procedures: guide/adaptive.md
+      - Threshold analyses: guide/analyses.md
+      - Plots: guide/plotting.md
+      - Command line: guide/cli.md
+      - Notebooks: notebooks.md
+  - Dashboard:
+      - dashboard/index.md
+      - Inputs: dashboard/input.md
+      - Chart and fits: dashboard/viz.md
+      - Outputs: dashboard/output.md
+      - Analyses: dashboard/analyses.md
+  - Datasets: datasets.md
+  - Specifications: specs.md
+  - API reference:
+      - api.md
+      - Psychometric functions: api/psychometric.md
+      - Sigmoid families: api/links.md
+      - Data: api/data.md
+      - Data contract: api/schemas.md
+      - Simulation: api/simulation.md
+      - Fitting: api/fitting.md
+      - Bayesian models: api/bayes.md
+      - Adaptive procedures: api/adaptive.md
+      - Threshold analyses: api/analysis.md
+      - Datasets: api/datasets.md
+      - Plots: api/plot.md
+      - Dashboard controls: api/dashboard.md
+  - Development:
+      - Contributing: contributing.md
+      - Environment: environment.md
+      - Testing: tests.md
+  - Changelog: changelog.md
