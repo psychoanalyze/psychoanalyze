@@ -123,8 +123,10 @@ venv.bak/
 # mkdocs documentation
 /site
 
-# ty
-.ty_cache/
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
 
 # Pyre type checker
 .pyre/
@@ -162,7 +164,11 @@ docs/notebooks/tutorial_files/**/*.css
 docs/notebooks/tutorial/*.html
 
 _site
-__marimo__
 
-allure-results
-allure-report
+# Tooling caches and build artifacts
+.ruff_cache/
+__marimo__/
+.psychoanalyze-cache/
+src/psychoanalyze/dashboard/public/*.whl
+allure-results/
+.test-results.xml

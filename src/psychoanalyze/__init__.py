@@ -1,17 +1,10 @@
-import numpy as np
-import pymc as pm
-import xarray as xr
+"""PsychoAnalyze: interactive data simulation and analysis for psychophysics."""
 
+from importlib.metadata import PackageNotFoundError, version
 
-def fit() -> xr.DataTree:
-    with pm.Model():
-        intercept = pm.Normal("intercept")
-        slope = pm.HalfNormal("slope")
+try:
+    __version__ = version("psychoanalyze")
+except PackageNotFoundError:  # pragma: no cover - running from a source tree
+    __version__ = "0.0.0"
 
-        logit_p = intercept + slope * np.linspace(-4, 4, 7)
-
-        pm.Bernoulli("result", logit_p=logit_p)
-
-        idata = pm.sample_prior_predictive()
-
-    return idata.to_datatree()
+__all__ = ["__version__"]
