@@ -18,9 +18,10 @@ import typer
 import psychoanalyze
 from psychoanalyze.data import io as pa_io
 from psychoanalyze.data import points as pa_points
-from psychoanalyze.schemas import SCHEMAS, SchemaError
+from psychoanalyze.schemas import GROUP_KEYS, SCHEMAS, SchemaError
 
 if TYPE_CHECKING:
+    from psychoanalyze.bayes import BayesFit
     from psychoanalyze.fitting import ParamSpec
 
 app = typer.Typer(
@@ -45,6 +46,14 @@ class Method(StrEnum):
     staircase = "staircase"
     weighted = "weighted"
     psi = "psi"
+
+
+class BayesMethod(StrEnum):
+    """Posterior computation for `bayes`."""
+
+    auto = "auto"
+    grid = "grid"
+    mcmc = "mcmc"
 
 
 Output = Annotated[
@@ -74,6 +83,23 @@ def _rate(text: str) -> ParamSpec:
     return float(value)
 
 
+ESTIMATE_COLUMNS = (
+    "Source",
+    *GROUP_KEYS,
+    "x0",
+    "x0_ci_low",
+    "x0_ci_high",
+    "k",
+    "k_ci_low",
+    "k_ci_high",
+    "gamma",
+    "lambda",
+    "converged",
+    "p_gof",
+)
+"""Columns of a parameter table printed to the terminal (files get them all)."""
+
+
 def _show(df: pl.DataFrame, output: Path | None) -> None:
     if output is not None:
         pa_io.write(df, output)
@@ -81,6 +107,13 @@ def _show(df: pl.DataFrame, output: Path | None) -> None:
         return
     with pl.Config(tbl_rows=40, tbl_cols=20, tbl_width_chars=160, fmt_str_lengths=40):
         typer.echo(df)
+
+
+def _show_params(df: pl.DataFrame, output: Path | None) -> None:
+    """Show the key estimates on screen, or write the full table to `output`."""
+    if output is None:
+        df = df.select(c for c in ESTIMATE_COLUMNS if c in df.columns)
+    _show(df, output)
 
 
 def _read(path: Path) -> pl.DataFrame:
@@ -225,7 +258,7 @@ def fit(
     if plot is not None and last is not None:
         psychoanalyze.plot.save(last.plot(), plot)
         typer.echo(f"Saved plot to {plot}")
-    _show(combined, output)
+    _show_params(combined, output)
 
 
 @app.command()
@@ -312,6 +345,157 @@ def adaptive(
     estimate = ", ".join(f"{key}={value:.4g}" for key, value in proc.estimate().items())
     typer.echo(f"{method.value}: {estimate}", err=output is None)
     _show(history, output)
+
+
+def _prior_value(text: str) -> str | float:
+    """A number (fixed value) or prior notation such as `Beta(1, 19)`."""
+    try:
+        return float(text)
+    except ValueError:
+        return text
+
+
+def _warn_problems(result: BayesFit) -> None:
+    """Print convergence and posterior predictive problems to stderr."""
+    problems = list(result.diagnose().warnings)
+    failed = result.ppc_pvalues().filter(pl.col("verdict") == "FAIL")
+    problems += [
+        f"posterior predictive {row['statistic']} p = {row['p_value']:.3f}: "
+        "the model may not fit these data"
+        for row in failed.iter_rows(named=True)
+    ]
+    for problem in problems:
+        typer.secho(f"⚠ {problem}", fg=typer.colors.YELLOW, err=True)
+
+
+def _priors(entries: list[str] | None) -> dict[str, str | float]:
+    priors: dict[str, str | float] = {}
+    for entry in entries or []:
+        name, sep, value = entry.partition("=")
+        if not sep or not name.strip() or not value.strip():
+            typer.secho(
+                f"Expected NAME=PRIOR (e.g. x0='Normal(100, 50)'), got {entry!r}",
+                fg=typer.colors.RED,
+                err=True,
+            )
+            raise typer.Exit(2)
+        priors[name.strip()] = _prior_value(value.strip())
+    return priors
+
+
+@app.command()
+def bayes(
+    path: Annotated[Path, typer.Argument(help="Trial or point data.")],
+    method: Annotated[
+        BayesMethod,
+        typer.Option(
+            help="`mcmc` (PyMC; needs the `bayes` extra), `grid` (exact, per block), "
+            "or `auto` (mcmc when PyMC is installed)."
+        ),
+    ] = BayesMethod.auto,
+    link: Link = "logistic",
+    pooling: Annotated[
+        str, typer.Option(help="mcmc: `partial` (hierarchical), `none`, or `complete`.")
+    ] = "partial",
+    likelihood: Annotated[
+        str, typer.Option(help="mcmc: `binomial` or `beta-binomial`.")
+    ] = "binomial",
+    prior: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--prior",
+            help="A prior as NAME=PRIOR, e.g. `x0='Normal(100, 50)'` or "
+            "`k='LogNormal(0, 1)'` (repeatable).",
+        ),
+    ] = None,
+    gamma: Annotated[
+        str,
+        typer.Option(help="Guess rate: a fixed value or a prior like `Beta(1, 9)`."),
+    ] = "0",
+    lam: Annotated[
+        str, typer.Option(help="Lapse rate: a fixed value or a prior.")
+    ] = "Beta(1, 19)",
+    draws: Annotated[int, typer.Option(help="mcmc: draws per chain.")] = 1000,
+    tune: Annotated[int, typer.Option(help="mcmc: tuning steps per chain.")] = 1000,
+    chains: Annotated[int, typer.Option(help="mcmc: number of chains.")] = 4,
+    seed: Seed = None,
+    output: Output = None,
+    report: Annotated[
+        Path | None, typer.Option(help="mcmc: write a Markdown workflow report here.")
+    ] = None,
+    netcdf: Annotated[
+        Path | None, typer.Option(help="mcmc: save all samples to this NetCDF file.")
+    ] = None,
+    plot: Annotated[
+        Path | None,
+        typer.Option(help="Save psychometric curves with credible bands here."),
+    ] = None,
+) -> None:
+    """Fit psychometric functions by Bayesian inference.
+
+    Prints posterior means with 95% credible intervals for every block. With
+    `mcmc`, also checks convergence and posterior predictive fit.
+    """
+    import importlib.util  # noqa: PLC0415
+
+    from psychoanalyze import bayes as pa_bayes  # noqa: PLC0415
+
+    data = _read(path)
+    priors = _priors(prior)
+    use_mcmc = method is BayesMethod.mcmc or (
+        method is BayesMethod.auto and importlib.util.find_spec("pymc") is not None
+    )
+    try:
+        if use_mcmc:
+            result = pa_bayes.fit(
+                data,
+                link=link,
+                pooling=pooling,
+                likelihood=likelihood,
+                priors=priors,
+                gamma=_prior_value(gamma),
+                lam=_prior_value(lam),
+                draws=draws,
+                tune=tune,
+                chains=chains,
+                seed=seed,
+            )
+            params = result.params()
+            _warn_problems(result)
+            if report is not None:
+                report.write_text(result.report(), encoding="utf-8")
+                typer.echo(f"Wrote report to {report}", err=True)
+            if netcdf is not None:
+                result.to_netcdf(netcdf)
+                typer.echo(f"Saved samples to {netcdf}", err=True)
+        else:
+            if report is not None or netcdf is not None:
+                typer.secho(
+                    "--report and --netcdf need --method mcmc",
+                    fg=typer.colors.RED,
+                    err=True,
+                )
+                raise typer.Exit(2)
+            result = pa_bayes.fit_grid(
+                data,
+                link=link,
+                priors=priors,
+                gamma=_prior_value(gamma),
+                lam=_prior_value(lam),
+            )
+            params = result.params
+    except ImportError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
+    except (SchemaError, ValueError, TypeError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
+    if plot is not None:
+        psychoanalyze.plot.save(
+            psychoanalyze.plot.psychometric(fit=result, interactive=False), plot
+        )
+        typer.echo(f"Saved plot to {plot}", err=True)
+    _show_params(params, output)
 
 
 datasets_app = typer.Typer(

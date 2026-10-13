@@ -15,8 +15,12 @@ dashboard, and export with [`save`][psychoanalyze.plot.export.save].
   [`strength_duration`][psychoanalyze.plot.analysis.strength_duration],
   [`thresholds_over_time`][psychoanalyze.plot.analysis.thresholds_over_time]:
   threshold analyses.
+- [`bayes`][psychoanalyze.plot.bayes]: prior and posterior predictive checks,
+  posterior densities, traces, forest and shrinkage plots, and model
+  comparison for the Bayesian workflow.
 """
 
+from psychoanalyze.plot import bayes
 from psychoanalyze.plot.adaptive import convergence, staircase
 from psychoanalyze.plot.analysis import strength_duration, thresholds_over_time, weber
 from psychoanalyze.plot.core import (
@@ -32,6 +36,7 @@ from psychoanalyze.plot.theme import PALETTE, color_scale, use_theme
 
 __all__ = [
     "PALETTE",
+    "bayes",
     "color_scale",
     "convergence",
     "default_color",

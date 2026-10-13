@@ -97,8 +97,9 @@ def psychometric(  # noqa: C901, PLR0912, PLR0915
     Args:
         points: Points or trials; trials are aggregated. Defaults to the fit's
             points when `fit` is a [`FitResult`][psychoanalyze.fitting.FitResult].
-        fit: A `FitResult`, or a table of curves with `Intensity` and `psi`
-            (plus hierarchy keys).
+        fit: A `FitResult`; a Bayesian fit (`GridFit` or `BayesFit`), drawn
+            with its credible bands; or a table of curves with `Intensity` and
+            `psi` (plus hierarchy keys).
         band: Credible or confidence band: `Intensity`, `lower`, `upper` (plus
             hierarchy keys).
         color: Column to color by; defaults to `Subject` when there are several
@@ -122,13 +123,21 @@ def psychometric(  # noqa: C901, PLR0912, PLR0915
 
     curves: pl.DataFrame | None = None
     rules: pl.DataFrame | None = None
+    rule_columns = ["threshold", "x0", "k", "gamma", "lambda", "link"]
     if isinstance(fit, FitResult):
         if points is None:
             points = fit.points
         curves = fit.curves()
-        rules = fit.params.select(
-            [*fit.keys, "threshold", "x0", "k", "gamma", "lambda", "link"]
-        )
+        rules = fit.params.select([*fit.keys, *rule_columns])
+    elif fit is not None and hasattr(fit, "curves"):
+        # Bayesian fits (grid or PyMC): posterior-mean curves, credible bands.
+        curves = fit.curves()
+        if band is None:
+            band = curves
+        if points is None:
+            points = fit.points if hasattr(fit, "points") else fit.design.points
+        params = fit.params() if callable(fit.params) else fit.params
+        rules = params.select([*fit.keys, *rule_columns])
     elif fit is not None:
         curves = as_polars(fit)
     pts = pa_points.ensure(points) if points is not None else None

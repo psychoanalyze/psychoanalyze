@@ -54,6 +54,15 @@ jobs:
       - run: uv sync --no-extras
       - run: uv run pytest -m "not slow and not bayes and not app"
 
+  slow:
+    name: Bayesian sampling tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: uv sync --all-extras
+      - run: uv run pytest -m slow
+
   build:
     name: Build distributions
     runs-on: ubuntu-latest

@@ -25,7 +25,7 @@ Top-level API:
 - [`validate`][psychoanalyze.schemas.validate]: the data contract.
 
 Subpackages: `adaptive`, `data`, `links`, `plot`, and, loaded on first use,
-`analysis` and `datasets`.
+`bayes` (needs the `bayes` extra), `analysis`, and `datasets`.
 """
 
 from importlib import import_module
@@ -42,14 +42,14 @@ from psychoanalyze.schemas import SchemaError, validate
 from psychoanalyze.simulation import Simulation, Spread, simulate
 
 if TYPE_CHECKING:
-    from psychoanalyze import analysis, datasets
+    from psychoanalyze import analysis, bayes, datasets
 
 try:
     __version__ = version("psychoanalyze")
 except PackageNotFoundError:  # pragma: no cover - running from a source tree
     __version__ = "0.0.0"
 
-_LAZY = {"analysis", "datasets"}
+_LAZY = {"analysis", "bayes", "datasets"}
 
 
 def __getattr__(name: str) -> Any:  # noqa: ANN401
@@ -73,6 +73,7 @@ __all__ = [
     "adaptive",
     "aggregate",
     "analysis",
+    "bayes",
     "compare_links",
     "data",
     "datasets",
