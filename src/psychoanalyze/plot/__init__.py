@@ -11,9 +11,14 @@ dashboard, and export with [`save`][psychoanalyze.plot.export.save].
   [`ecdf`][psychoanalyze.plot.core.ecdf]: diagnostics.
 - [`staircase`][psychoanalyze.plot.adaptive.staircase],
   [`convergence`][psychoanalyze.plot.adaptive.convergence]: adaptive runs.
+- [`weber`][psychoanalyze.plot.analysis.weber],
+  [`strength_duration`][psychoanalyze.plot.analysis.strength_duration],
+  [`thresholds_over_time`][psychoanalyze.plot.analysis.thresholds_over_time]:
+  threshold analyses.
 """
 
 from psychoanalyze.plot.adaptive import convergence, staircase
+from psychoanalyze.plot.analysis import strength_duration, thresholds_over_time, weber
 from psychoanalyze.plot.core import (
     default_color,
     ecdf,
@@ -37,6 +42,9 @@ __all__ = [
     "residuals",
     "save",
     "staircase",
+    "strength_duration",
+    "thresholds_over_time",
     "to_bytes",
     "use_theme",
+    "weber",
 ]

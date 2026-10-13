@@ -119,3 +119,52 @@ def test_adaptive_runs(tmp_path, method):
     )
     assert result.exit_code == 0, result.output
     assert pl.read_csv(out).height == 25
+
+
+def test_datasets_list_and_export(tmp_path):
+    listing = runner.invoke(app, ["datasets", "list"])
+    assert listing.exit_code == 0
+    assert "nerve_cuff_detection" in listing.output
+    out = tmp_path / "weber.parquet"
+    assert (
+        runner.invoke(
+            app, ["datasets", "export", "nerve_cuff_weber", "-o", str(out)]
+        ).exit_code
+        == 0
+    )
+    assert pl.read_parquet(out).height == 309
+    assert runner.invoke(app, ["datasets", "export", "missing"]).exit_code == 2
+
+
+def test_weber_command(tmp_path):
+    data = tmp_path / "jnd.csv"
+    pl.DataFrame(
+        {
+            "Standard": [10.0, 20.0, 40.0, 80.0],
+            "threshold": [1.0, 2.1, 3.9, 8.2],
+            "Subject": "A",
+        }
+    ).write_csv(data)
+    figure = tmp_path / "weber.json"
+    result = runner.invoke(app, ["weber", str(data), "--plot", str(figure)])
+    assert result.exit_code == 0, result.output
+    assert figure.exists()
+    grouped = runner.invoke(
+        app, ["weber", str(data), "--by", "Subject", "--model", "linear"]
+    )
+    assert grouped.exit_code == 0, grouped.output
+
+
+def test_strength_duration_command(tmp_path):
+    data = tmp_path / "sd.csv"
+    pw = [50.0, 100.0, 200.0, 400.0]
+    pl.DataFrame(
+        {"Pulse Width": pw, "threshold": [100 * (1 + 150 / w) for w in pw]}
+    ).write_csv(data)
+    out = tmp_path / "sd.json"
+    result = runner.invoke(app, ["strength-duration", str(data), "-o", str(out)])
+    assert result.exit_code == 0, result.output
+    assert psychoanalyze.read(out).get_column("τ").item() == pytest.approx(150.0)
+    bad = tmp_path / "bad.csv"
+    pl.DataFrame({"Pulse Width": [100.0], "threshold": [1.0]}).write_csv(bad)
+    assert runner.invoke(app, ["strength-duration", str(bad)]).exit_code == 1

@@ -85,8 +85,6 @@ extend-exclude = [
     # Legacy test modules for subsystems rebuilt later in this stack.
     "tests/test_bayes.py",
     "tests/test_dashboard.py",
-    "tests/test_strength_duration.py",
-    "tests/test_weber.py",
 ]
 
 [tool.ruff.lint]
@@ -155,8 +153,6 @@ exclude = [
     # Legacy test modules for subsystems rebuilt later in this stack.
     "tests/test_bayes.py",
     "tests/test_dashboard.py",
-    "tests/test_strength_duration.py",
-    "tests/test_weber.py",
 ]
 
 # Altair's fluent chart API returns generics ty cannot resolve yet.

@@ -8,8 +8,6 @@ import psychoanalyze as pa
 collect_ignore = [
     "test_bayes.py",
     "test_dashboard.py",
-    "test_strength_duration.py",
-    "test_weber.py",
 ]
 
 

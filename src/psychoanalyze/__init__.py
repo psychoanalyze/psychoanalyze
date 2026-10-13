@@ -24,10 +24,13 @@ Top-level API:
   CSV, Parquet, JSON, ZIP, and DuckDB.
 - [`validate`][psychoanalyze.schemas.validate]: the data contract.
 
-Subpackages: `adaptive`, `data`, `links`, and `plot`.
+Subpackages: `adaptive`, `data`, `links`, `plot`, and, loaded on first use,
+`analysis` and `datasets`.
 """
 
+from importlib import import_module
 from importlib.metadata import PackageNotFoundError, version
+from typing import TYPE_CHECKING, Any
 
 from psychoanalyze import adaptive, data, links, plot
 from psychoanalyze.data.io import read, read_tables, write
@@ -38,10 +41,26 @@ from psychoanalyze.psychometric import Psychometric
 from psychoanalyze.schemas import SchemaError, validate
 from psychoanalyze.simulation import Simulation, Spread, simulate
 
+if TYPE_CHECKING:
+    from psychoanalyze import analysis, datasets
+
 try:
     __version__ = version("psychoanalyze")
 except PackageNotFoundError:  # pragma: no cover - running from a source tree
     __version__ = "0.0.0"
+
+_LAZY = {"analysis", "datasets"}
+
+
+def __getattr__(name: str) -> Any:  # noqa: ANN401
+    """Import heavy subpackages on first access."""
+    if name in _LAZY:
+        module = import_module(f"psychoanalyze.{name}")
+        globals()[name] = module
+        return module
+    msg = f"module 'psychoanalyze' has no attribute {name!r}"
+    raise AttributeError(msg)
+
 
 __all__ = [
     "FitResult",
@@ -53,8 +72,10 @@ __all__ = [
     "__version__",
     "adaptive",
     "aggregate",
+    "analysis",
     "compare_links",
     "data",
+    "datasets",
     "fit",
     "get_link",
     "links",
