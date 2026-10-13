@@ -4,11 +4,6 @@ import pytest
 
 import psychoanalyze as pa
 
-# Legacy test modules for subsystems rebuilt later in this stack.
-collect_ignore = [
-    "test_dashboard.py",
-]
-
 
 @pytest.fixture
 def rng() -> np.random.Generator:

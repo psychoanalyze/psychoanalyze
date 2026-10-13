@@ -498,6 +498,38 @@ def bayes(
     _show_params(params, output)
 
 
+@app.command("app")
+def dashboard(
+    edit: Annotated[
+        bool, typer.Option(help="Open the notebook in the marimo editor.")
+    ] = False,
+    port: Annotated[int | None, typer.Option(help="Port to serve on.")] = None,
+    headless: Annotated[
+        bool, typer.Option(help="Serve without opening a browser.")
+    ] = False,
+) -> None:
+    """Open the interactive dashboard in the browser (needs the `app` extra)."""
+    import importlib.util  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    from psychoanalyze.dashboard import APP_PATH  # noqa: PLC0415
+
+    if importlib.util.find_spec("marimo") is None:
+        typer.secho(
+            "The dashboard needs marimo: pip install 'psychoanalyze[app]'",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(1)
+    command = [sys.executable, "-m", "marimo", "edit" if edit else "run", str(APP_PATH)]
+    if port is not None:
+        command += ["--port", str(port)]
+    if headless:
+        command.append("--headless")
+    raise typer.Exit(subprocess.call(command))  # noqa: S603
+
+
 datasets_app = typer.Typer(
     help="Real data bundled with PsychoAnalyze.", no_args_is_help=True
 )
