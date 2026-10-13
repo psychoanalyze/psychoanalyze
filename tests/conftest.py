@@ -6,7 +6,6 @@ import psychoanalyze as pa
 
 # Legacy test modules for subsystems rebuilt later in this stack.
 collect_ignore = [
-    "test_bayes.py",
     "test_dashboard.py",
 ]
 

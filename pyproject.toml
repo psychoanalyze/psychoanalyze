@@ -83,7 +83,6 @@ extend-exclude = [
     "./models/*",
     "./app.py",
     # Legacy test modules for subsystems rebuilt later in this stack.
-    "tests/test_bayes.py",
     "tests/test_dashboard.py",
 ]
 
@@ -151,7 +150,6 @@ include = ["src", "tests"]
 exclude = [
     "src/psychoanalyze/dashboard/app.py",
     # Legacy test modules for subsystems rebuilt later in this stack.
-    "tests/test_bayes.py",
     "tests/test_dashboard.py",
 ]
 
