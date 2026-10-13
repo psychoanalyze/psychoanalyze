@@ -1,30 +1,20 @@
-"""Data modules and general-purpose data transformation utilities.
+"""Data-hierarchy utilities: trials → points → blocks → sessions.
 
 Submodules:
 
-- [`psychoanalyze.data.blocks`][psychoanalyze.data.blocks]
-- [`psychoanalyze.data.export`][psychoanalyze.data.export]
-- [`psychoanalyze.data.hierarchical`][psychoanalyze.data.hierarchical]
-- [`psychoanalyze.data.io`][psychoanalyze.data.io]
-- [`psychoanalyze.data.points`][psychoanalyze.data.points]
-- [`psychoanalyze.data.trials`][psychoanalyze.data.trials]
-- [`psychoanalyze.data.sessions`][psychoanalyze.data.sessions]
-- [`psychoanalyze.data.subjects`][psychoanalyze.data.subjects]
-- [`psychoanalyze.data.types`][psychoanalyze.data.types]
+- [`trials`][psychoanalyze.data.trials]: validation, outcome decoding, block ids,
+  and signal-detection measures.
+- [`points`][psychoanalyze.data.points]: aggregation by stimulus level with
+  binomial confidence intervals.
+- [`blocks`][psychoanalyze.data.blocks]: block labels, summaries, and
+  parameter-recovery tables.
+- [`sessions`][psychoanalyze.data.sessions]: days since a reference date and
+  longitudinal summaries.
+- [`views`][psychoanalyze.data.views]: raw, log, and z-scored views of a column.
+- [`io`][psychoanalyze.data.io]: reading and writing CSV, Parquet, JSON, ZIP,
+  and DuckDB.
 """
 
-from psychoanalyze.data import (
-    blocks,
-    io,
-    points,
-    sessions,
-    subjects,
-)
+from psychoanalyze.data import blocks, io, points, sessions, trials, views
 
-__all__ = [
-    "blocks",
-    "io",
-    "points",
-    "sessions",
-    "subjects",
-]
+__all__ = ["blocks", "io", "points", "sessions", "trials", "views"]

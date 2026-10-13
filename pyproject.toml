@@ -84,14 +84,8 @@ extend-exclude = [
     "./app.py",
     # Legacy test modules for subsystems rebuilt later in this stack.
     "tests/test_bayes.py",
-    "tests/test_blocks.py",
     "tests/test_dashboard.py",
-    "tests/test_data.py",
-    "tests/test_ecdf.py",
-    "tests/test_points.py",
-    "tests/test_sessions.py",
     "tests/test_strength_duration.py",
-    "tests/test_trials.py",
     "tests/test_weber.py",
 ]
 
@@ -160,14 +154,8 @@ exclude = [
     "src/psychoanalyze/dashboard/app.py",
     # Legacy test modules for subsystems rebuilt later in this stack.
     "tests/test_bayes.py",
-    "tests/test_blocks.py",
     "tests/test_dashboard.py",
-    "tests/test_data.py",
-    "tests/test_ecdf.py",
-    "tests/test_points.py",
-    "tests/test_sessions.py",
     "tests/test_strength_duration.py",
-    "tests/test_trials.py",
     "tests/test_weber.py",
 ]
 

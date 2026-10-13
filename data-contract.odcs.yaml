@@ -1,40 +1,198 @@
+# Open Data Contract Standard (ODCS) description of PsychoAnalyze tables.
+# psychoanalyze.schemas mirrors this file; tests/test_schemas.py keeps them in sync.
+# Lint with: uvx datacontract-cli lint data-contract.odcs.yaml
+apiVersion: v3.0.2
 kind: DataContract
-apiVersion: v3.1.0
-
 id: psychoanalyze-data-contract
 name: PsychoAnalyze Data Contract
-version: 2026.02.1
-status: draft
-servers:
-- server: production
-  type: local
-  format: csv
-  path: data/trials.csv
+version: 2026.10.0
+status: active
+description:
+  purpose: >-
+    Tables of the psychophysics data hierarchy: trials aggregate into points,
+    points are fitted per block, and blocks are placed in time by sessions.
 schema:
-- name: trials
-  logicalType: object
-  properties:
-  - name: Subject
-    logicalType: string
-    required: false
-    unique: false
-    examples:
-    - U
-    - Y
-  - name: Date
-    logicalType: date
-    required: false
-    unique: false
-    examples:
-    - '2017-05-15'
-    - '2018-04-13'
-    - '2017-03-30'
-    - '2017-08-04'
-    - '2017-06-05'
-  - name: Result
-    required: true
-    unique: false
-    examples:
-    - 0
-    - 1
-    - 3
+  - name: trials
+    logicalType: object
+    description: One row per stimulus presentation.
+    properties:
+      - name: Subject
+        logicalType: string
+        required: false
+        description: Subject (participant, animal) identifier.
+        examples: [U, Y, Z]
+      - name: Session
+        logicalType: string
+        required: false
+        description: Session identifier, unique within a subject.
+      - name: Date
+        logicalType: date
+        required: false
+        description: Calendar date of the session.
+      - name: Block
+        logicalType: string
+        required: false
+        description: "Block identifier: trials sharing one psychometric function."
+      - name: Trial
+        logicalType: integer
+        required: false
+        description: Trial number within the block, in presentation order.
+      - name: Intensity
+        logicalType: number
+        required: true
+        description: Stimulus intensity on the modulated dimension.
+      - name: Result
+        logicalType: integer
+        required: true
+        description: "Binary response: 1 for yes/hit/correct, 0 otherwise."
+        logicalTypeOptions:
+          minimum: 0
+          maximum: 1
+  - name: points
+    logicalType: object
+    description: Trial counts aggregated by stimulus intensity.
+    properties:
+      - name: Subject
+        logicalType: string
+        required: false
+      - name: Session
+        logicalType: string
+        required: false
+      - name: Date
+        logicalType: date
+        required: false
+      - name: Block
+        logicalType: string
+        required: false
+      - name: Intensity
+        logicalType: number
+        required: true
+      - name: n trials
+        logicalType: integer
+        required: true
+        logicalTypeOptions:
+          minimum: 1
+      - name: Hits
+        logicalType: integer
+        required: true
+        logicalTypeOptions:
+          minimum: 0
+      - name: Hit Rate
+        logicalType: number
+        required: false
+        logicalTypeOptions:
+          minimum: 0
+          maximum: 1
+      - name: ci_low
+        logicalType: number
+        required: false
+      - name: ci_high
+        logicalType: number
+        required: false
+  - name: blocks
+    logicalType: object
+    description: Fitted psychometric-function parameters, one row per block.
+    properties:
+      - name: Subject
+        logicalType: string
+        required: false
+      - name: Session
+        logicalType: string
+        required: false
+      - name: Date
+        logicalType: date
+        required: false
+      - name: Block
+        logicalType: string
+        required: false
+      - name: x0
+        logicalType: number
+        required: true
+      - name: k
+        logicalType: number
+        required: true
+      - name: gamma
+        logicalType: number
+        required: true
+      - name: lambda
+        logicalType: number
+        required: true
+      - name: threshold
+        logicalType: number
+        required: false
+      - name: intercept
+        logicalType: number
+        required: false
+      - name: slope
+        logicalType: number
+        required: false
+      - name: link
+        logicalType: string
+        required: false
+  - name: sessions
+    logicalType: object
+    description: Experimental sessions with their position in time.
+    properties:
+      - name: Subject
+        logicalType: string
+        required: false
+      - name: Session
+        logicalType: string
+        required: false
+      - name: Date
+        logicalType: date
+        required: true
+      - name: Days
+        logicalType: integer
+        required: false
+  - name: longitudinal
+    logicalType: object
+    description: Thresholds summarized over time.
+    properties:
+      - name: Subject
+        logicalType: string
+        required: false
+      - name: Days
+        logicalType: number
+        required: true
+      - name: threshold_mean
+        logicalType: number
+        required: true
+      - name: threshold_ci_low
+        logicalType: number
+        required: true
+      - name: threshold_ci_high
+        logicalType: number
+        required: true
+      - name: n_blocks
+        logicalType: integer
+        required: true
+  - name: jnd
+    logicalType: object
+    description: Just-noticeable differences measured at several standard intensities.
+    properties:
+      - name: Subject
+        logicalType: string
+        required: false
+      - name: Standard
+        logicalType: number
+        required: true
+      - name: threshold
+        logicalType: number
+        required: true
+      - name: Weber fraction
+        logicalType: number
+        required: false
+  - name: pw_thresholds
+    logicalType: object
+    description: Detection thresholds measured at several pulse widths.
+    properties:
+      - name: Subject
+        logicalType: string
+        required: false
+      - name: Pulse Width
+        logicalType: number
+        required: true
+      - name: threshold
+        logicalType: number
+        required: true
