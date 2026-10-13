@@ -314,5 +314,118 @@ def adaptive(
     _show(history, output)
 
 
+datasets_app = typer.Typer(
+    help="Real data bundled with PsychoAnalyze.", no_args_is_help=True
+)
+app.add_typer(datasets_app, name="datasets")
+
+
+@datasets_app.command("list")
+def datasets_list() -> None:
+    """List the bundled datasets."""
+    from psychoanalyze import datasets  # noqa: PLC0415
+
+    for dataset in datasets.DATASETS.values():
+        typer.secho(dataset.name, bold=True)
+        typer.echo(f"  {dataset.description}")
+    typer.echo(f"\nSource: {datasets.CITATION}")
+
+
+@datasets_app.command("export")
+def datasets_export(
+    name: Annotated[str, typer.Argument(help="Dataset name (see `datasets list`).")],
+    output: Output = None,
+) -> None:
+    """Write a bundled dataset to a file (or print it)."""
+    from psychoanalyze import datasets  # noqa: PLC0415
+
+    try:
+        df = datasets.load(name)
+    except KeyError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(2) from exc
+    _show(df, output)
+
+
+def _group_columns(text: str) -> list[str]:
+    return [part.strip() for part in text.split(",") if part.strip()]
+
+
+@app.command()
+def weber(
+    path: Annotated[Path, typer.Argument(help="JND table (standard and threshold).")],
+    model: Annotated[str, typer.Option(help="power, linear, or affine.")] = "power",
+    by: Annotated[str, typer.Option(help="Comma-separated grouping columns.")] = "",
+    standard: Annotated[
+        str, typer.Option(help="Standard-intensity column.")
+    ] = "Standard",
+    jnd: Annotated[
+        str, typer.Option(help="Just-noticeable-difference column.")
+    ] = "threshold",
+    output: Output = None,
+    plot: Annotated[Path | None, typer.Option(help="Save a Weber plot.")] = None,
+) -> None:
+    """Fit Weber's law (or its near-miss power law) to JND estimates."""
+    from psychoanalyze.analysis import weber as pa_weber  # noqa: PLC0415
+
+    df = _read(path)
+    kind = cast("pa_weber.Model", model)
+    groups = _group_columns(by)
+    if groups:
+        table = pa_weber.fit_groups(df, groups, model=kind, standard=standard, jnd=jnd)
+    else:
+        result = pa_weber.fit(df, model=kind, standard=standard, jnd=jnd)
+        table = pl.DataFrame([result.to_dict()])
+        if plot is not None:
+            chart = psychoanalyze.plot.weber(
+                df, result, standard=standard, jnd=jnd, log_log=model == "power"
+            )
+            psychoanalyze.plot.save(chart, plot)
+    _show(table, output)
+
+
+@app.command("strength-duration")
+def strength_duration(
+    path: Annotated[Path, typer.Argument(help="Pulse widths and threshold currents.")],
+    model: Annotated[str, typer.Option(help="weiss or lapicque.")] = "weiss",
+    by: Annotated[str, typer.Option(help="Comma-separated grouping columns.")] = "",
+    pulse_width: Annotated[
+        str, typer.Option(help="Pulse-width column.")
+    ] = "Pulse Width",
+    threshold: Annotated[
+        str, typer.Option(help="Threshold-current column.")
+    ] = "threshold",
+    output: Output = None,
+    plot: Annotated[
+        Path | None, typer.Option(help="Save a strength-duration plot.")
+    ] = None,
+) -> None:
+    """Fit a strength-duration curve (rheobase and chronaxie)."""
+    from psychoanalyze.analysis import strength_duration as pa_sd  # noqa: PLC0415
+
+    df = _read(path)
+    kind = cast("pa_sd.Model", model)
+    groups = _group_columns(by)
+    try:
+        if groups:
+            table = pa_sd.fit_groups(
+                df, groups, model=kind, pulse_width=pulse_width, threshold=threshold
+            )
+        else:
+            result = pa_sd.fit(
+                df, model=kind, pulse_width=pulse_width, threshold=threshold
+            )
+            table = pl.DataFrame([result.to_dict()])
+            if plot is not None:
+                chart = psychoanalyze.plot.strength_duration(
+                    df, result, pulse_width=pulse_width, threshold=threshold
+                )
+                psychoanalyze.plot.save(chart, plot)
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
+    _show(table, output)
+
+
 if __name__ == "__main__":  # pragma: no cover
     app()

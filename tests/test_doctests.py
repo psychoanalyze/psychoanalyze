@@ -4,7 +4,10 @@ import importlib
 import pytest
 
 MODULES = [
+    "psychoanalyze.analysis.strength_duration",
+    "psychoanalyze.analysis.weber",
     "psychoanalyze.data.io",
+    "psychoanalyze.datasets",
     "psychoanalyze.data.points",
     "psychoanalyze.data.views",
     "psychoanalyze.fitting",
