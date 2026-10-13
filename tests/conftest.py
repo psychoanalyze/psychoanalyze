@@ -6,6 +6,12 @@ import psychoanalyze as pa
 
 
 @pytest.fixture
+def ctx() -> dict:
+    """State shared between the steps of one BDD scenario."""
+    return {}
+
+
+@pytest.fixture
 def rng() -> np.random.Generator:
     return np.random.default_rng(0)
 
