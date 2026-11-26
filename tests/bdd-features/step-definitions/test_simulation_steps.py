@@ -1,54 +1,52 @@
+"""Exercise the empirical curve used by the dashboard as trials arrive."""
+
+import polars as pl
 from pytest_bdd import given, scenario, then, when
 
+from psychoanalyze.data.points import from_trials
 
-@scenario("simulation.feature", "Real-time rendering from online data simulation")
-def test_real_time_rendering_scenario():
-    ...
+
+@scenario("../features/simulation.feature", "Psychometric curve updates after each trial")
+def test_curve_updates_after_each_trial():
+    """An incoming observation updates the empirical curve."""
+
 
 @given("a psychometric function with a given threshold and slope")
-def given_psychometric_function(psychometric_function):
-    ...
+def known_function(psychometric_function):
+    assert psychometric_function.slope > 0
+
 
 @given("a stimulus intensity range from 0 to a positive value")
-def given_stimulus_range(stimulus_range):
-    ...
+def positive_range(stimulus_range):
+    assert stimulus_range[0] == 0 < stimulus_range[1]
+
+
+@given("an empty trial dataset", target_fixture="trials")
+def initial_data(empty_trials):
+    return empty_trials.with_columns(pl.lit(0).alias("Block"))
+
 
 @given("empty plots on a dashboard")
-def given_empty_plots():
-    ...
+def empty_curve(trials):
+    assert from_trials(trials).is_empty()
 
-@given("an empty trial dataset")
-def given_empty_trials(empty_trials):
-    ...
-@when("I start an online simulation session")
-def start_session(empty_trials):
-    ...
+
+@when("I start an online simulation session", target_fixture="curves")
+def start_session():
+    return []
+
 
 @when("I simulate presentation of stimuli using the Method of Constant Stimuli for a go/no-go task")
-def when_start_online_session(online_simulation_session, empty_trials):
-    ...
-
-@when("I present stimuli at adaptive intensities based on current threshold estimate")
-def when_present_adaptive_stimuli(online_simulation_session):
-    ...
+def record_responses(trials, curves, psychometric_function):
+    for trial, response in enumerate([1, 0, 1], start=1):
+        trials = trials.vstack(pl.DataFrame(
+            [(psychometric_function.threshold, response, trial, 0)],
+            schema=trials.schema, orient="row",
+        ))
+        curves.append(from_trials(trials))
 
 
 @then("the psychometric curve should update after each trial")
-def then_curve_updates(online_simulation_session):
-    ...
-
-@then("the threshold estimate should converge toward the true threshold over time")
-def then_threshold_converges(online_simulation_session):
-    ...
-
-@then("the visualization should render within 100ms per update")
-def then_render_time_constraint(online_simulation_session):
-    ...
-
-@then("the fitted curve confidence interval should narrow with more trials")
-def then_confidence_interval_narrows(online_simulation_session):
-    ...
-
-@then("the simulation should stop when the threshold estimate stabilizes within a predefined range")
-def then_final_threshold_accuracy(online_simulation_session):
-    ...
+def updated_curve(curves):
+    assert [curve["n trials"].item() for curve in curves] == [1, 2, 3]
+    assert [curve["Hit Rate"].item() for curve in curves] == [1, 0.5, 2 / 3]

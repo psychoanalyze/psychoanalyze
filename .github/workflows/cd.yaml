@@ -1,12 +1,14 @@
 name: Deploy
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event.pull_request.number || 'deploy' }}
   cancel-in-progress: false
 
 jobs:
@@ -21,15 +23,21 @@ jobs:
 
       - name: Export marimo app (HTML/WASM)
         run: |
-          uv run marimo export html-wasm app.py -o _site
+          uv run --locked pytest -q
+          uv run --locked psychoanalyze version
+          uv run --locked python -c "from psychoanalyze.dashboard import app; app.run()"
+          uv run --locked marimo export html-wasm nbs/app.py -o _site
+          test -s _site/index.html
           echo "# Prevent Jekyll processing" > _site/.nojekyll
 
       - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v4
         with:
           path: _site
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:

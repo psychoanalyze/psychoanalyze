@@ -17,7 +17,10 @@ index_levels = ["Amp1", "Width1", "Freq1", "Dur1"]
 
 def from_trials(trials: pl.DataFrame) -> pl.DataFrame:
     """Aggregate point-level measures from trial data."""
-    points = trials.group_by(["Block", "Intensity"]).agg(
+    groups = ["Block", "Intensity"]
+    if "Subject" in trials.columns:
+        groups.insert(0, "Subject")
+    points = trials.group_by(groups).agg(
         pl.len().alias("n trials"),
         pl.sum("Result").alias("Hits"),
     )
@@ -32,7 +35,7 @@ def from_trials(trials: pl.DataFrame) -> pl.DataFrame:
         )
         .alias("logit(Hit Rate)"),
     )
-    return points.sort(["Block", "Intensity"])
+    return points.sort(groups)
 
 
 def prep_fit(points: pl.DataFrame, dimension: str = "Amp1") -> dict:
