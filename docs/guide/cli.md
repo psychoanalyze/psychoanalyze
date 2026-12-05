@@ -148,7 +148,9 @@ and `--lam` set the fit as for `fit`, `--log-x` draws a log intensity axis,
 and `--title` titles the chart:
 
 ```python exec="on" session="cli" result="console"
-run("psychoanalyze plot trials.csv --lam free --log-x --title 'Two subjects' --output curves.svg")
+run(
+    "psychoanalyze plot trials.csv --lam free --log-x --title 'Two subjects' --output curves.svg"
+)
 ```
 
 Static formats need the `export` extra.
