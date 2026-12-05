@@ -43,7 +43,11 @@ the grid's resolution and takes a fraction of a second per block:
 
 ```python exec="on" session="bayes" source="above" result="text"
 grid = pa.bayes.fit_grid(sim.trials)
-print(grid.params.select("Subject", "Block", "x0", "x0_ci_low", "x0_ci_high", "k", "lambda"))
+print(
+    grid.params.select(
+        "Subject", "Block", "x0", "x0_ci_low", "x0_ci_high", "k", "lambda"
+    )
+)
 ```
 
 By default the guess rate is fixed at 0 and the lapse rate gets a
@@ -136,8 +140,14 @@ accepted as aliases) or as a [`Priors`][psychoanalyze.bayes.spec.Priors]
 object. Unset priors keep their defaults:
 
 ```python exec="on" session="bayes" source="above" result="text"
-informed = pa.bayes.fit_grid(sim.trials, priors={"x0": "Normal(10, 4)"}, lam="Beta(1, 49)")
-print(informed.params.select("Subject", "Block", "x0", "x0_ci_low", "x0_ci_high", "lambda"))
+informed = pa.bayes.fit_grid(
+    sim.trials, priors={"x0": "Normal(10, 4)"}, lam="Beta(1, 49)"
+)
+print(
+    informed.params.select(
+        "Subject", "Block", "x0", "x0_ci_low", "x0_ci_high", "lambda"
+    )
+)
 ```
 
 ## Hierarchical models
