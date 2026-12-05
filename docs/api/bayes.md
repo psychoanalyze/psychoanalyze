@@ -20,4 +20,6 @@ PyMC models need the `bayes` extra; grid posteriors do not.
 
 ::: psychoanalyze.bayes.compare
 
+::: psychoanalyze.bayes.conditions
+
 ::: psychoanalyze.bayes.cache
