@@ -14,3 +14,5 @@ Analyses built on fitted thresholds.
 ::: psychoanalyze.analysis.longitudinal
 
 ::: psychoanalyze.analysis.conditions
+
+::: psychoanalyze.analysis.pooling

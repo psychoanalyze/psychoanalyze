@@ -172,3 +172,5 @@ __marimo__/
 src/psychoanalyze/dashboard/public/*.whl
 allure-results/
 .test-results.xml
+results/
+.devenv/

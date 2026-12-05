@@ -138,6 +138,21 @@ allow-star-arg-any = true
     "PLR1711",
     "PLR2004",
 ]
+"nbs/*.py" = [
+    "ANN",
+    "B018",
+    "D",
+    "E501",
+    "ERA001",
+    "F841",
+    "FBT003",
+    "INP001",
+    "N803",
+    "PLC0415",
+    "PLR0917",
+    "PLR1711",
+    "PLR2004",
+]
 "docs/**/*.py" = ["D", "INP001", "T201"]
 "scripts/**/*.py" = ["D103", "INP001", "T201"]
 "examples/**/*.py" = ["D", "INP001", "T201"]
