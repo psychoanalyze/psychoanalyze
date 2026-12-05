@@ -25,7 +25,8 @@ runs in the browser.
 - A data contract with actionable validation errors and column aliases;
   trials → points aggregation with binomial confidence intervals; result-code
   decoding with catch trials; signal-detection measures; CSV, TSV, Parquet,
-  JSON, ZIP, and DuckDB input and output.
+  JSON, ZIP, and DuckDB input and output; and PsychoPy trial-by-trial exports,
+  converted to trials, from Python and the command line.
 - Hierarchical simulation of multi-subject, multi-block experiments with
   ground truth, between-unit spread, learning, and unbalanced designs.
 - Maximum-likelihood fitting with fixed or free guess and lapse rates, Wald or

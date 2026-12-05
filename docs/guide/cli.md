@@ -43,7 +43,10 @@ files, inferring the format from the extension, as
 [data contract](data.md#the-data-contract): trials (`Intensity` and `Result`)
 or points (`Intensity`, `n trials`, and `Hits`), with optional `Subject`,
 `Session`, and `Block` columns, and common alternative column names are
-recognized.
+recognized. A [PsychoPy trial-by-trial export](data.md#psychopy-exports) is
+recognized too and converted to trials, with a note on standard error; convert
+it with [`psychopy.read`][psychoanalyze.data.psychopy.read] first when its
+columns need to be chosen by hand.
 
 Without `--output` (`-o`), a command prints its table; long tables are
 shortened, and parameter tables show only the key estimates. With `--output`,

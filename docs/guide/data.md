@@ -304,6 +304,52 @@ tables = pa.read_tables(archive, format="zip")
 print({name: table.shape for name, table in tables.items()})
 ```
 
+### PsychoPy exports
+
+[PsychoPy](https://psychopy.org) Builder saves a trial-by-trial CSV with one
+row per routine repetition, and Coder's `saveAsWideText()` saves the same
+table as CSV or tab-separated text. [`psychopy.read`][psychoanalyze.data.psychopy.read]
+turns either into trials. It finds the participant, block, intensity, and
+correctness columns by their usual names, such as `participant`,
+`thisIntensity` or `staircase.intensity`, and a keyboard's `key_resp.corr`:
+
+```python exec="on" session="data" source="above" result="text"
+from psychoanalyze.data import psychopy
+
+export = (
+    b"participant,block,thisIntensity,key_resp.corr,psychopyVersion\n"
+    b"001,practice,0.25,True,2025.2.1\n"
+    b"001,practice,0.5,False,2025.2.1\n"
+    b",,,,2025.2.1\n"
+    b"001,main,1.5,1,2025.2.1\n"
+)
+print(psychopy.read(export, filename="experiment.csv"))
+```
+
+The file is read as text, so identifiers such as `001` keep their leading
+zeros. Correctness may be `0`/`1` or `True`/`False`. Blocks keep their labels,
+as integers when every label is a whole number; without a participant or block
+column, every trial gets subject `All` or block `0`. Rows with neither an
+intensity nor a correctness value, such as instruction and thank-you screens,
+are skipped, but a trial with only one of them raises a `ValueError` rather
+than counting as a miss.
+
+When an experiment names its variables differently, or records more than one
+correctness column, `columns` names the source column of each field:
+`Subject`, `Block`, `Intensity`, `Result`, or `Condition`:
+
+```py
+trials = psychopy.read(
+    "experiment.csv", columns={"Intensity": "contrast", "Result": "detect.corr"}
+)
+```
+
+[`is_wide`][psychoanalyze.data.psychopy.is_wide] recognizes an export by its
+column names, and the [command line](cli.md#files-and-output) and the
+[dashboard](../dashboard/input.md) convert exports when they recognize one.
+Convert `.psydat` files and spreadsheets to a trial-by-trial CSV in PsychoPy
+first.
+
 ## Views on other scales
 
 Intensities often span orders of magnitude, or differ in units between

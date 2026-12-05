@@ -18,6 +18,7 @@ import typer
 import psychoanalyze
 from psychoanalyze.data import io as pa_io
 from psychoanalyze.data import points as pa_points
+from psychoanalyze.data import psychopy
 from psychoanalyze.schemas import GROUP_KEYS, SCHEMAS, SchemaError
 
 if TYPE_CHECKING:
@@ -117,11 +118,17 @@ def _show_params(df: pl.DataFrame, output: Path | None) -> None:
 
 
 def _read(path: Path) -> pl.DataFrame:
+    """Read a data file, converting a PsychoPy wide export to trials."""
     try:
-        return pa_io.read(path)
+        df = pa_io.read(path)
+        if not psychopy.is_wide(df.columns):
+            return df
+        trials = psychopy.read(path)
     except (OSError, ValueError, KeyError) as exc:
         typer.secho(f"Could not read {path}: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(2) from exc
+    typer.echo(f"Read PsychoPy export {path}: {trials.height} trials", err=True)
+    return trials
 
 
 @app.callback()
