@@ -12,3 +12,5 @@ Analyses built on fitted thresholds.
 ::: psychoanalyze.analysis.strength_duration
 
 ::: psychoanalyze.analysis.longitudinal
+
+::: psychoanalyze.analysis.conditions

@@ -526,7 +526,9 @@ print(ranking.select("model", "elpd", "elpd_diff", "dse", "weight", "divergences
 
 Each held-out observation is one row of the data, here one trial, so the
 comparison is about predicting new trials from the same subjects. Fits from
-different data, or sampled without `log_likelihood=True`, are refused.
+different data, or sampled without `log_likelihood=True`, are refused. For a
+frequentist test of one subject, see
+[Differences between conditions](analyses.md#differences-between-conditions).
 
 ## Plots
 

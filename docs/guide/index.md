@@ -68,7 +68,7 @@ and the sigmoid families $F$ can take.
 | [Maximum likelihood](fitting.md) | Fixed and free guess and lapse rates, confidence intervals, goodness of fit, and comparing families |
 | [Bayesian workflow](bayes.md) | Grid posteriors, hierarchical PyMC models, priors, diagnostics, predictive checks, model comparison, and threshold differences between conditions |
 | [Adaptive procedures](adaptive.md) | Staircases and the Psi method, against a simulated observer or in a live experiment |
-| [Threshold analyses](analyses.md) | Weber's law, strength–duration curves, and thresholds over time |
+| [Threshold analyses](analyses.md) | Weber's law, strength–duration curves, thresholds over time, and differences between conditions |
 | [Plots](plotting.md) | Psychometric plots and their options, the theme, and saving charts |
 | [Command line](cli.md) | Every `psychoanalyze` command |
 | [Notebooks](../notebooks.md) | PsychoAnalyze in marimo and Jupyter |
