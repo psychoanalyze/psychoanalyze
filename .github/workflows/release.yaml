@@ -19,6 +19,8 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
-      - run: uv build
+      - uses: DeterminateSystems/determinate-nix-action@v3
+      # uv, pinned by the flake's nixpkgs, builds the wheel and sdist from the
+      # repository's own pyproject.toml.
+      - run: nix shell --inputs-from . nixpkgs#uv --command uv build
       - uses: pypa/gh-action-pypi-publish@release/v1

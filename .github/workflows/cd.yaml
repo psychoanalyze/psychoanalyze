@@ -19,21 +19,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: DeterminateSystems/determinate-nix-action@v3
 
-      # The documentation build runs the examples, including PyMC sampling
-      # and chart export, so it needs every extra.
-      - run: uv sync --all-extras --group docs
-
-      # The documentation is the site root. mkdocs empties its output
-      # directory, so it builds before the dashboard is added.
+      # The documentation is the site root: the flake's docs package, which CI
+      # builds as a check. Building it runs the examples, including PyMC
+      # sampling and chart export.
       - name: Build the documentation
-        run: uv run mkdocs build --strict --site-dir _site
+        run: |
+          nix build --print-build-logs .#docs
+          cp -r --no-preserve=mode result/ _site
 
       # Builds the PsychoAnalyze wheel and exports the dashboard to WebAssembly
-      # with that wheel, so the browser runs this commit's code.
+      # with that wheel, so the browser runs this commit's code. uv comes from
+      # the flake's nixpkgs.
       - name: Export the dashboard
-        run: uv run python scripts/export_dashboard.py _site/app
+        run: nix shell --inputs-from . nixpkgs#uv --command uv run --extra app scripts/export_dashboard.py _site/app
 
       - run: touch _site/.nojekyll
 
