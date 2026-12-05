@@ -16,3 +16,5 @@ writing tables, and PsychoPy exports.
 ::: psychoanalyze.data.io
 
 ::: psychoanalyze.data.psychopy
+
+::: psychoanalyze.data.detection

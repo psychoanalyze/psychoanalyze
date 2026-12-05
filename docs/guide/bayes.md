@@ -562,3 +562,27 @@ print(pa.plot.to_bytes(chart, "svg").decode())  # markdown-exec: hide
 The [`bayes`](cli.md#bayes) command fits from the command line, and the
 dashboard's [Bayesian workflow tab](../dashboard/analyses.md#bayesian-workflow)
 runs every step interactively.
+
+## Pooling study on the nerve-cuff detection data
+
+[`psychoanalyze.analysis.pooling`][psychoanalyze.analysis.pooling] fits a
+three-level generative model (population → subject × train duration × electrode
+group → session) to the bundled
+[`nerve_cuff_detection`][psychoanalyze.datasets.nerve_cuff_detection] trials.
+Catch trials are modeled explicitly at intensity 0, and the same likelihood is
+compared under no, complete, and partial pooling.
+[`psychoanalyze.data.detection`][psychoanalyze.data.detection] prepares the
+binomial cells and documents the `Result` outcome codes (0 miss, 1 hit, 2 false
+alarm, 3 correct rejection).
+
+```sh
+uv run --extra bayes python -m psychoanalyze.analysis.pooling --out results/detection_pooling
+uv run --all-extras marimo edit nbs/detection_pooling.py
+```
+
+The study compares all three pooling regimes by PSIS-LOO, held-out trial
+thinning (10%, 25%, and 50% training fractions), and parameter recovery on fake
+data simulated from the fitted hierarchical posterior. Partial pooling reduces
+threshold error most in sparse sessions while maintaining calibrated 94%
+intervals.
+

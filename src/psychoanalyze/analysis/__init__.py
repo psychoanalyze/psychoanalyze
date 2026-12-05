@@ -8,8 +8,17 @@
   since an intervention.
 - [`conditions`][psychoanalyze.analysis.conditions]: whether conditions shift
   the threshold, by a bootstrap likelihood-ratio test.
+- [`pooling`][psychoanalyze.analysis.pooling]: three-level hierarchical pooling
+  comparison (no, complete, and partial pooling) for yes/no detection with catch
+  trials.
 """
 
-from psychoanalyze.analysis import conditions, longitudinal, strength_duration, weber
+from psychoanalyze.analysis import (
+    conditions,
+    longitudinal,
+    pooling,
+    strength_duration,
+    weber,
+)
 
-__all__ = ["conditions", "longitudinal", "strength_duration", "weber"]
+__all__ = ["conditions", "longitudinal", "pooling", "strength_duration", "weber"]

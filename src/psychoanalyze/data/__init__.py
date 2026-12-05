@@ -15,8 +15,28 @@ Submodules:
   and DuckDB.
 - [`psychopy`][psychoanalyze.data.psychopy]: trials from PsychoPy's
   trial-by-trial exports.
+- [`detection`][psychoanalyze.data.detection]: yes/no detection trials and
+  binomial cells with catch trials for hierarchical pooling studies.
 """
 
-from psychoanalyze.data import blocks, io, points, psychopy, sessions, trials, views
+from psychoanalyze.data import (
+    blocks,
+    detection,
+    io,
+    points,
+    psychopy,
+    sessions,
+    trials,
+    views,
+)
 
-__all__ = ["blocks", "io", "points", "psychopy", "sessions", "trials", "views"]
+__all__ = [
+    "blocks",
+    "detection",
+    "io",
+    "points",
+    "psychopy",
+    "sessions",
+    "trials",
+    "views",
+]
