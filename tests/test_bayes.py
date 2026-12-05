@@ -328,6 +328,7 @@ def trial_file(tmp_path, trials):
 
 
 def test_cli_grid_fit(trial_file, tmp_path):
+    pytest.importorskip("vl_convert")  # --plot saves an SVG
     out = tmp_path / "params.csv"
     plot = tmp_path / "curves.svg"
     result = runner.invoke(
