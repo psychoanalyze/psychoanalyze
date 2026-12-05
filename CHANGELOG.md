@@ -1,6 +1,61 @@
 # CHANGELOG
 
+## Unreleased: 1.0.0 beta
 
+PsychoAnalyze 1.0 rebuilds the package around polars, adds Bayesian inference
+and adaptive procedures, and replaces the Dash app with a marimo dashboard that
+runs in the browser.
+
+### Breaking changes
+
+- Python 3.12 or newer is required; the package is built from `src/` with uv.
+- The pandas-based API of the alpha releases is replaced. Tables are polars
+  DataFrames (pandas and Arrow inputs are converted), columns follow a
+  documented data contract, and fitting goes through `psychoanalyze.fit`.
+- The Dash dashboard, the dbt models, and the Heroku deployment are retired in
+  favor of the marimo dashboard, published on GitHub Pages.
+- PsychoAnalyze is now released under the MIT License (previously
+  GPL-3.0-or-later).
+
+### Added
+
+- Psychometric functions with logistic, normal, Gumbel, reverse Gumbel,
+  Weibull, Quick, and hyperbolic secant families; guess and lapse rates;
+  inverses, slopes, thresholds at any performance level; GLM conversions.
+- A data contract with actionable validation errors and column aliases;
+  trials → points aggregation with binomial confidence intervals; result-code
+  decoding with catch trials; signal-detection measures; CSV, TSV, Parquet,
+  JSON, ZIP, and DuckDB input and output; and PsychoPy trial-by-trial exports,
+  converted to trials, from Python and the command line.
+- Hierarchical simulation of multi-subject, multi-block experiments with
+  ground truth, between-unit spread, learning, and unbalanced designs.
+- Maximum-likelihood fitting with fixed or free guess and lapse rates, Wald or
+  bootstrap intervals, goodness of fit, and AIC/BIC comparison of families.
+- Adaptive procedures: transformed and weighted staircases and the Psi method.
+- Bayesian inference: exact grid posteriors in NumPy, and hierarchical PyMC
+  models (partial, no, or complete pooling; binomial or beta-binomial) with
+  the Bayesian workflow: priors in familiar notation, prior and posterior
+  predictive checks, diagnostics with remedies, LOO and WAIC comparison, prior
+  sensitivity, shrinkage, reports, NetCDF export, and a fit cache. Condition
+  fits estimate threshold differences between experimental conditions, with
+  each parameter shared, separate, or fixed across conditions, and compare
+  shared against separate thresholds by LOO.
+- Threshold analyses: Weber's law, strength–duration curves, and thresholds
+  over time, with detection and discrimination data from nerve-cuff
+  stimulation experiments bundled as `psychoanalyze.datasets`, and a
+  bootstrap likelihood-ratio test of threshold differences between conditions.
+- Altair plots for psychometric functions, the Bayesian workflow, adaptive
+  runs, and threshold analyses, exportable as SVG, PNG, PDF, HTML, or JSON.
+- Command-line tools: `simulate`, `validate`, `points`, `fit`, `compare`,
+  `plot`, `adaptive`, `bayes`, `weber`, `strength-duration`, `datasets`, and
+  `app`.
+- A marimo dashboard for simulation, uploads (PsychoPy exports included),
+  example data, online sessions with keyboard shortcuts, maximum-likelihood
+  and Bayesian fits, parameter recovery, the Bayesian workflow, condition
+  comparisons, threshold analyses, and downloads that record the analysis
+  settings; it also runs in the browser through WebAssembly.
+- A documentation site with a user guide, a dashboard guide, executable
+  specifications, and an API reference.
 
 ## v1.0.0-alpha.1 (2023-08-04)
 

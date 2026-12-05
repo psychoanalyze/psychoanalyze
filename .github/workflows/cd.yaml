@@ -5,31 +5,44 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
   build:
+    name: Build the site
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v5
+      - uses: DeterminateSystems/determinate-nix-action@v3
 
-      - name: Export marimo app (HTML/WASM)
+      # The documentation is the site root: the flake's docs package, which CI
+      # builds as a check. Building it runs the examples, including PyMC
+      # sampling and chart export.
+      - name: Build the documentation
         run: |
-          uv run marimo export html-wasm app.py -o _site
-          echo "# Prevent Jekyll processing" > _site/.nojekyll
+          nix build --print-build-logs .#docs
+          cp -r --no-preserve=mode result/ _site
 
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+      # Builds the PsychoAnalyze wheel and exports the dashboard to WebAssembly
+      # with that wheel, so the browser runs this commit's code. uv comes from
+      # the flake's nixpkgs.
+      - name: Export the dashboard
+        run: nix shell --inputs-from . nixpkgs#uv --command uv run --extra app scripts/export_dashboard.py _site/app
+
+      - run: touch _site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
   deploy:
+    name: Deploy to GitHub Pages
     needs: build
     runs-on: ubuntu-latest
     environment:
@@ -39,6 +52,5 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - id: deployment
+        uses: actions/deploy-pages@v5

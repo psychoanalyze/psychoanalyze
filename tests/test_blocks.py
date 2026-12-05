@@ -1,35 +1,32 @@
-# Copyright 2023 Tyler Schlichenmeyer
+import polars as pl
 
-# This file is part of PsychoAnalyze.
-# PsychoAnalyze is free software: you can redistribute it and/or modify it under the
-# terms of the GNU General Public License as published by the Free Software Foundation,
-# either version 3 of the License, or (at your option) any later version.
-
-# PsychoAnalyze is distributed in the hope that it will be useful, but WITHOUT ANY
-# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
-# PARTICULAR PURPOSE. See the GNU General Public License for more details.
-
-# You should have received a copy of the GNU General Public License along with
-# PsychoAnalyze. If not, see <https://www.gnu.org/licenses/>.
-
-import pandas as pd
-
+import psychoanalyze as pa
 from psychoanalyze.data import blocks
 
 
-def test_thresholds() -> None:
-    """Tests threshold plot."""
-    data = pd.DataFrame(
-        {
-            "Subject": ["A", "B"],
-            "5%": [1, 2],
-            "50%": [1, 2],
-            "95%": [1, 2],
-            "Block": [1, 2],
-        },
+def test_labels_join_hierarchy_keys():
+    df = pl.DataFrame({"Subject": ["A", "B"], "Block": [0, 3], "x": [1, 2]})
+    assert blocks.with_label(df).get_column("Series").to_list() == ["A · 0", "B · 3"]
+    assert blocks.with_label(pl.DataFrame({"x": [1]})).get_column(
+        "Series"
+    ).to_list() == ["all"]
+
+
+def test_recovery_compares_estimates_with_truth(simulation):
+    result = pa.fit(simulation.trials)
+    table = blocks.recovery(result.params, simulation.truth)
+    assert set(table.get_column("parameter").unique()) == {"x0", "k", "gamma", "lambda"}
+    x0 = table.filter(pl.col("parameter") == "x0")
+    assert x0.height == simulation.truth.height
+    assert {"true", "estimate", "error", "ci_low", "ci_high", "covered"} <= set(
+        x0.columns
     )
-    fig = blocks.plot_thresholds(data)
-    subjects = {trace["legendgroup"] for trace in fig.data}
-    assert subjects == {"A", "B"}
-    assert fig.layout.xaxis.title.text == "Block"
-    assert fig.layout.yaxis.title.text == "50%"
+    assert (x0.get_column("error").abs() < 0.5).all()
+
+
+def test_select_filters_by_label():
+    df = blocks.with_label(
+        pl.DataFrame({"Subject": ["A", "A", "B"], "Block": [0, 1, 0]})
+    )
+    assert blocks.select(df, ["A · 1", "B · 0"]).height == 2
+    assert blocks.select(df, []).height == 3

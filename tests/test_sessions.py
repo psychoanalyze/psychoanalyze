@@ -1,64 +1,67 @@
-# Copyright 2023 Tyler Schlichenmeyer
+import datetime as dt
 
-# This file is part of PsychoAnalyze.
-# PsychoAnalyze is free software: you can redistribute it and/or modify it under the
-# terms of the GNU General Public License as published by the Free Software Foundation,
-# either version 3 of the License, or (at your option) any later version.
-
-# PsychoAnalyze is distributed in the hope that it will be useful, but WITHOUT ANY
-# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
-# PARTICULAR PURPOSE. See the GNU General Public License for more details.
-
-# You should have received a copy of the GNU General Public License along with
-# PsychoAnalyze. If not, see <https://www.gnu.org/licenses/>.
-
-"""Tests for psychoanalyze.sessions module."""
-from pathlib import Path
-from typing import Any
-
-import pandas as pd
+import polars as pl
 import pytest
 
 from psychoanalyze.data import sessions
 
 
-@pytest.fixture()
-def subjects() -> pd.DataFrame:
-    """Subjects for session-level data."""
-    return pd.DataFrame({"Monkey": ["U"], "Surgery Date": ["2020-01-01"]})
-
-
-def test_generate_sessions() -> None:
-    """Test appropriate number of sessions are generated."""
-    assert sessions.generate(3) == [0, 1, 2]
-
-
-def test_from_trials_csv(tmp_path: Path) -> None:
-    """Test loading trials from csv."""
-    csv_dir = tmp_path / "data"
-    csv_dir.mkdir()
-    csv_path = csv_dir / "trials.csv"
-    data: dict[str, list[Any]] = {field: [] for field in ["Monkey", "Date"]}
-    trials = pd.DataFrame(data)
-    trials.to_csv(csv_path)
-
-    _sessions = sessions.from_trials_csv(csv_path)
-    assert set(_sessions.columns) == {"Monkey", "Date"}
-
-
-def test_day_marks_from_monkey_two_sessions(subjects: pd.DataFrame) -> None:
-    """Tests calculations of days from dates for multiple subjects."""
-    _sessions = pd.DataFrame(
-        {"Monkey": ["U", "U"], "Date": ["2020-01-02", "2020-01-03"]},
+@pytest.fixture
+def dated() -> pl.DataFrame:
+    return pl.DataFrame(
+        {
+            "Subject": ["U", "U", "Y"],
+            "Date": ["2020-01-02", "2020-01-05", "2020-02-01"],
+            "threshold": [1.0, 2.0, 3.0],
+        }
     )
-    assert sessions.day_marks(subjects, _sessions, "U") == {
-        1: "2020-01-02",
-        2: "2020-01-03",
-    }
 
 
-def test_day_marks_from_monkey_one_session(subjects: pd.DataFrame) -> None:
-    """Tests calculations of days from dates for single subject."""
-    _sessions = pd.DataFrame({"Monkey": ["U"], "Date": ["2020-01-02"]})
+def test_days_since_per_subject_mapping(dated):
+    out = sessions.days_since(dated, {"U": "2020-01-01", "Y": dt.date(2020, 1, 31)})
+    assert out.get_column("Days").to_list() == [1, 4, 1]
 
-    assert sessions.day_marks(subjects, _sessions, "U") == {1: "2020-01-02"}
+
+def test_days_since_single_reference_and_table(dated):
+    assert sessions.days_since(dated, "2020-01-01").get_column("Days").to_list() == [
+        1,
+        4,
+        31,
+    ]
+    table = pl.DataFrame(
+        {"Subject": ["U", "Y"], "Surgery Date": ["2019-12-31", "2020-01-01"]}
+    )
+    assert sessions.days_since(dated, table).get_column("Days").to_list() == [2, 5, 31]
+
+
+def test_sessions_from_trials_numbers_sessions_within_subject():
+    trials = pl.DataFrame(
+        {
+            "Subject": ["U", "U", "U", "Y"],
+            "Date": ["d1", "d1", "d2", "d1"],
+            "Result": [0, 1, 1, 0],
+        }
+    )
+    out = sessions.from_trials(trials)
+    assert out.get_column("Session").to_list() == [0, 1, 0]
+    assert out.get_column("n trials").to_list() == [2, 1, 1]
+
+
+def test_longitudinal_means_and_intervals():
+    blocks = pl.DataFrame(
+        {
+            "Subject": ["U", "U", "U", "Y"],
+            "Days": [1, 1, 2, 1],
+            "threshold": [1.0, 3.0, 5.0, 4.0],
+            "threshold_ci_low": [0.5, 2.5, 4.0, 3.0],
+            "threshold_ci_high": [1.5, 3.5, 6.0, 5.0],
+        }
+    )
+    out = sessions.longitudinal(blocks)
+    assert out.columns[:3] == ["Subject", "Days", "threshold_mean"]
+    first = out.row(0, named=True)
+    assert first["threshold_mean"] == 2.0
+    assert first["n_blocks"] == 2
+    assert first["threshold_ci_low"] < 2.0 < first["threshold_ci_high"]
+    single = out.row(1, named=True)
+    assert (single["threshold_ci_low"], single["threshold_ci_high"]) == (4.0, 6.0)

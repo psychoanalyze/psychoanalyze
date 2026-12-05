@@ -1,35 +1,63 @@
+# Environment
 
-!!! tip
+PsychoAnalyze is developed with [uv](https://docs.astral.sh/uv/), which
+manages Python itself, the virtual environment, and the lock file `uv.lock`.
+Any supported Python (3.12 to 3.14) works.
 
-    Windows users will likely have more success following this guide by using [Windows Subsystem for Linux](https://docs.microsoft.com/en-us/windows/wsl/install-win10) as their command line interface. More thorough "pure-Windows" documentation will be added in the future.
+## Local setup
 
-### Option 1: Dev Container
+```console
+$ uv sync --all-extras --group docs
+```
 
-The recommended way to set up a development environment is to use utilize our [Dev Container](https://containers.dev/) configuration to build a containerized environment. You may run a Dev Container in the cloud using GitHub Codespaces, or locally using Docker Desktop on OSX and Windows.
+creates `.venv/` with the package installed in editable mode, every optional
+extra, and the development and documentation tools. Run commands inside it with
+`uv run`, for example `uv run pytest` or `uv run psychoanalyze --help`.
 
-#### GitHub Codespaces
+Without extras (`uv sync`), the core package and its tests still work; tests
+of optional features skip themselves.
 
-GitHub Codespaces is a cloud-based development environment that allows you to develop PsychoAnalyze without installing any software on your local machine. To use GitHub Codespaces, click the "Code" button at the top of the repository and select "Open with Codespaces". This will open a new Codespace in your browser. Once the Codespace is ready, you will be able to open a terminal and run one of our base commands.
+!!! tip "Windows"
 
-#### Local Dev Container
+    uv runs natively on Windows. The commands in this guide are the same in
+    PowerShell, apart from the path separator.
 
-Required: [Docker Desktop](https://www.docker.com/products/docker-desktop)
+## Pre-commit hooks
 
-1. Clone the repository
-2. Open the repository in VS Code
-3. Install the [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension
-4. Use Ctrl+Shift+P to open the command palette and select "Remote-Containers: Reopen in Container" (or, accept the prompt from VS Code to do so).
+The hooks in `.pre-commit-config.yaml` run ruff, ty, `marimo check`, and file
+hygiene checks on each commit, and check that commit messages follow
+[Conventional Commits](https://www.conventionalcommits.org/). Install them
+with [prek](https://github.com/j178/prek) (or `pre-commit`, which reads the
+same file):
 
-### Option 2: Install dependencies manually
+```console
+$ uvx prek install
+$ uvx prek run --all-files
+```
 
-PsychoAnalyze uses
+## Dev container
 
-- Python 3.11
-- [Poetry](https://python-poetry.org/) for package and virtual environment management
-- [Pre-commit](https://pre-commit.com/) for automated code formatting, linting, type checking, and automated testing as part of a pre-commit workflow.
+`.devcontainer/devcontainer.json` defines a ready-to-use environment: Python,
+uv, prek, the GitHub CLI, every extra, and the VS Code extensions for Python,
+ruff, ty, and marimo. Use it in one of two ways:
 
-All other dependencies are defined in `pyproject.toml` and will be installed automatically in your active virtual environment when you run `poetry install`.
+GitHub Codespaces
+:   Choose **Code → Codespaces → Create codespace** on the repository page.
 
-!!! tip
+Locally
+:   With Docker and the VS Code
+    [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
+    extension, open the repository and choose **Reopen in Container**.
 
-    Python and Poetry can be installed and version-managed with [`asdf`](https://asdf-vm.com/), an awesome environment management tool.
+Ports 2718 (the dashboard) and 8000 (the documentation) are forwarded.
+
+## Documentation and dashboard
+
+```console
+$ uv run mkdocs serve
+$ uv run psychoanalyze app --edit
+```
+
+The first serves this site at <http://127.0.0.1:8000> and rebuilds it on
+changes, running the executed examples. The second opens the dashboard
+notebook in the marimo editor.

@@ -1,31 +1,21 @@
-# Copyright 2023 Tyler Schlichenmeyer
+import polars as pl
 
-# This file is part of PsychoAnalyze.
-# PsychoAnalyze is free software: you can redistribute it and/or modify it under the
-# terms of the GNU General Public License as published by the Free Software Foundation,
-# either version 3 of the License, or (at your option) any later version.
-
-# PsychoAnalyze is distributed in the hope that it will be useful, but WITHOUT ANY
-# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
-# PARTICULAR PURPOSE. See the GNU General Public License for more details.
-
-# You should have received a copy of the GNU General Public License along with
-# PsychoAnalyze. If not, see <https://www.gnu.org/licenses/>.
-
-import pandas as pd
-
-from psychoanalyze.analysis import ecdf
+import psychoanalyze as pa
 
 
-def test_ecdf_location_no_data():
-    blocks = pd.DataFrame({"location": []})
-    ecdf_fig = ecdf.plot(blocks, "location")
+def test_ecdf_reaches_one_per_group():
+    blocks = pl.DataFrame({"x0": [3.0, 1.0, 2.0, 5.0], "Subject": ["A", "A", "A", "B"]})
+    chart = pa.plot.ecdf(blocks, "x0", color="Subject")
+    spec = chart.to_dict()
+    assert spec["encoding"]["x"]["field"] == "x0"
+    values = next(iter(spec["datasets"].values()))
+    final = {}
+    for row in values:
+        final[row["Subject"]] = max(final.get(row["Subject"], 0), row["ECDF"])
+    assert final == {"A": 1.0, "B": 1.0}
 
-    assert ecdf_fig.layout.xaxis.title.text == "location"
 
-
-def test_ecdf_width_no_data():
-    blocks = pd.DataFrame({"width": []})
-    ecdf_fig = ecdf.plot(blocks, "width")
-
-    assert ecdf_fig.layout.xaxis.title.text == "width"
+def test_ecdf_ignores_missing_values():
+    chart = pa.plot.ecdf(pl.DataFrame({"x0": [1.0, None, float("nan")]}), "x0")
+    values = next(iter(chart.to_dict()["datasets"].values()))
+    assert len(values) == 1

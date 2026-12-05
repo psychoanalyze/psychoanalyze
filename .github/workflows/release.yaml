@@ -1,0 +1,26 @@
+name: Release
+
+# Publishes to PyPI with trusted publishing when a version tag is pushed.
+# Configure the trusted publisher once at https://pypi.org/manage/project/psychoanalyze/settings/publishing/
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  pypi:
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/psychoanalyze
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/determinate-nix-action@v3
+      # uv, pinned by the flake's nixpkgs, builds the wheel and sdist from the
+      # repository's own pyproject.toml.
+      - run: nix shell --inputs-from . nixpkgs#uv --command uv build
+      - uses: pypa/gh-action-pypi-publish@release/v1

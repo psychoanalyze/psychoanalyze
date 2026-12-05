@@ -1,31 +1,89 @@
-# Copyright 2023 Tyler Schlichenmeyer
+"""PsychoAnalyze: interactive data simulation and analysis for psychophysics.
 
-# This file is part of PsychoAnalyze.
-# PsychoAnalyze is free software: you can redistribute it and/or modify it under the
-# terms of the GNU General Public License as published by the Free Software Foundation,
-# either version 3 of the License, or (at your option) any later version.
+```python
+import psychoanalyze as pa
 
-# PsychoAnalyze is distributed in the hope that it will be useful, but WITHOUT ANY
-# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
-# PARTICULAR PURPOSE. See the GNU General Public License for more details.
+sim = pa.simulate({"x0": 2.0, "k": 1.5, "lam": 0.02}, n_blocks=4, seed=0)
+result = pa.fit(sim.trials, lam="free")
+result.params
+result.plot()
+```
 
-# You should have received a copy of the GNU General Public License along with
-# PsychoAnalyze. If not, see <https://www.gnu.org/licenses/>.
+Top-level API:
 
-"""Top-level package for `psychoanalyze`.
+- [`Psychometric`][psychoanalyze.psychometric.Psychometric]: the psychometric
+  function $\\psi(x) = \\gamma + (1 - \\gamma - \\lambda) F(x)$.
+- [`simulate`][psychoanalyze.simulation.simulate]: hierarchical experiment
+  simulation with ground truth.
+- [`aggregate`][psychoanalyze.data.points.from_trials]: trials → points with
+  binomial confidence intervals.
+- [`fit`][psychoanalyze.fitting.fit] and
+  [`compare_links`][psychoanalyze.fitting.compare_links]: maximum-likelihood
+  fitting and model comparison.
+- [`read`][psychoanalyze.data.io.read], [`write`][psychoanalyze.data.io.write]:
+  CSV, Parquet, JSON, ZIP, and DuckDB.
+- [`validate`][psychoanalyze.schemas.validate]: the data contract.
 
-Modules:
-
-- [`plot`][psychoanalyze.plot]: Global plot settings and generic plot utilities.
-- [`sigmoids`][psychoanalyze.sigmoids]: Implementations of psychometric sigmoid
-functions.
-
-Subpackages:
-
-- [`data`][psychoanalyze.data]: Submodules in [`psychoanalyze.data`][psychoanalyze.data]
-contain data manipulation and transformation functions that relate to a level in the
-data hierarchy.
-- [`analysis`][psychoanalyze.analysis]: Submodules in
-[`psychoanalyze.analysis`][psychoanalyze.analysis] contain data manipulation and
-transformation functions, often corresponding to a level in the data hierarchy.
+Subpackages: `adaptive`, `data`, `links`, `plot`, and, loaded on first use,
+`bayes` (needs the `bayes` extra), `analysis`, and `datasets`.
 """
+
+from importlib import import_module
+from importlib.metadata import PackageNotFoundError, version
+from typing import TYPE_CHECKING, Any
+
+from psychoanalyze import adaptive, data, links, plot
+from psychoanalyze.data.io import read, read_tables, write
+from psychoanalyze.data.points import from_trials as aggregate
+from psychoanalyze.fitting import FitResult, compare_links, fit
+from psychoanalyze.links import Link, get_link
+from psychoanalyze.psychometric import Psychometric
+from psychoanalyze.schemas import SchemaError, validate
+from psychoanalyze.simulation import Simulation, Spread, simulate
+
+if TYPE_CHECKING:
+    from psychoanalyze import analysis, bayes, datasets
+
+try:
+    __version__ = version("psychoanalyze")
+except PackageNotFoundError:  # pragma: no cover - running from a source tree
+    __version__ = "0.0.0"
+
+_LAZY = {"analysis", "bayes", "datasets"}
+
+
+def __getattr__(name: str) -> Any:  # noqa: ANN401
+    """Import heavy subpackages on first access."""
+    if name in _LAZY:
+        module = import_module(f"psychoanalyze.{name}")
+        globals()[name] = module
+        return module
+    msg = f"module 'psychoanalyze' has no attribute {name!r}"
+    raise AttributeError(msg)
+
+
+__all__ = [
+    "FitResult",
+    "Link",
+    "Psychometric",
+    "SchemaError",
+    "Simulation",
+    "Spread",
+    "__version__",
+    "adaptive",
+    "aggregate",
+    "analysis",
+    "bayes",
+    "compare_links",
+    "data",
+    "datasets",
+    "fit",
+    "get_link",
+    "links",
+    "plot",
+    "read",
+    "read_tables",
+    "simulate",
+    "validate",
+    "write",
+]

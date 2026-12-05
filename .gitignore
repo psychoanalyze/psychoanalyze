@@ -164,3 +164,11 @@ docs/notebooks/tutorial_files/**/*.css
 docs/notebooks/tutorial/*.html
 
 _site
+
+# Tooling caches and build artifacts
+.ruff_cache/
+__marimo__/
+.psychoanalyze-cache/
+src/psychoanalyze/dashboard/public/*.whl
+allure-results/
+.test-results.xml
