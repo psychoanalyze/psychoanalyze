@@ -1,6 +1,7 @@
 """Priors, model specifications, grid posteriors, and Bayesian plots (no PyMC)."""
 
 import math
+import sys
 
 import numpy as np
 import polars as pl
@@ -304,6 +305,16 @@ def test_trace_keeps_max_draws_when_it_fits():
     spec = bplot.trace(_SampledFit(chains=2, n_draws=100, blocks=1), max_draws=50)
     (rows,) = spec.to_dict()["datasets"].values()
     assert len(rows) == 2 * 2 * 50  # parameters × chains × draws
+
+
+def test_sampler_falls_back_when_nutpie_cannot_load(monkeypatch):
+    from psychoanalyze.bayes.workflow import _sampler
+
+    assert _sampler("pymc") == "pymc"
+    assert _sampler("nutpie") == "nutpie"
+    # As inside marimo without matplotlib: installed, but its import fails.
+    monkeypatch.setitem(sys.modules, "nutpie", None)
+    assert _sampler("auto") == "pymc"
 
 
 def test_elpd_difference_z():

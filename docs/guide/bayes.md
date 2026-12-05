@@ -220,7 +220,8 @@ print(pa.plot.to_bytes(chart, "svg").decode())  # markdown-exec: hide
 #### Sampling and convergence
 
 [`sample`][psychoanalyze.bayes.workflow.BayesFit.sample] runs NUTS, through
-nutpie when it is installed (it is, with the `bayes` extra), with 1000 draws
+nutpie when it is installed and loads (it is, with the `bayes` extra), and
+otherwise through PyMC's own NUTS, with 1000 draws
 after 1000 tuning steps in each of 4 chains and a target acceptance rate of
 0.95. [`diagnose`][psychoanalyze.bayes.workflow.BayesFit.diagnose] then checks
 the sampler and says what to do about each problem it finds:
