@@ -75,9 +75,19 @@ class Diagnostics:
 
 
 def _sampler(choice: Sampler) -> Literal["nutpie", "pymc"]:
-    if choice == "auto":
-        return "nutpie" if importlib.util.find_spec("nutpie") else "pymc"
-    return choice
+    """The NUTS implementation: nutpie for `auto` when it imports, else PyMC's.
+
+    Installed is not enough: inside a marimo notebook, nutpie's import of
+    ArviZ runs marimo's ArviZ formatter, which needs matplotlib and fails
+    without it.
+    """
+    if choice != "auto":
+        return choice
+    try:
+        import nutpie  # noqa: F401, PLC0415
+    except ImportError:
+        return "pymc"
+    return "nutpie"
 
 
 def _require_pymc() -> None:
