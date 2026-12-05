@@ -14,77 +14,61 @@ permissions:
   contents: read
 
 jobs:
-  lint:
-    name: Lint and type check
+  discover:
+    # The flake's checks are the only list of CI checks: each attribute
+    # becomes one job below, and `nix flake check` runs the same ones locally.
+    name: Discover flake checks
     runs-on: ubuntu-latest
+    outputs:
+      checks: ${{ steps.checks.outputs.checks }}
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
-      - run: uv sync --all-extras
-      - run: uv run ruff check --output-format=github
-      - run: uv run ruff format --check
-      - run: uv run ty check
-      - run: uv run marimo check src/psychoanalyze/dashboard/app.py
+      - uses: DeterminateSystems/determinate-nix-action@v3
+      - name: List flake checks
+        id: checks
+        run: echo "checks=$(nix eval --json .#checks.x86_64-linux --apply builtins.attrNames)" >> "$GITHUB_OUTPUT"
 
-  test:
-    name: Tests (Python ${{ matrix.python-version }})
+  check:
+    name: flake check (${{ matrix.check }})
+    needs: discover
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.12", "3.13", "3.14"]
+        check: ${{ fromJSON(needs.discover.outputs.checks) }}
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
-        with:
-          python-version: ${{ matrix.python-version }}
-      - run: uv sync --all-extras
-      - run: uv run pytest -m "not slow" --cov --cov-report=term --cov-report=xml
-      - uses: actions/upload-artifact@v7
-        if: matrix.python-version == '3.14'
-        with:
-          name: coverage
-          path: coverage.xml
+      - uses: DeterminateSystems/determinate-nix-action@v3
+      - name: Build ${{ matrix.check }}
+        env:
+          CHECK: ${{ matrix.check }}
+        run: nix build --print-build-logs --no-link ".#checks.x86_64-linux.$CHECK"
 
-  minimal:
-    name: Tests without optional extras
+  dashboard:
+    # marimo's WebAssembly export fetches a pinned Ruff through uv, so it runs
+    # here with the network instead of as a sandboxed flake check. uv comes
+    # from the flake's nixpkgs.
+    name: Dashboard export
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
-      - run: uv sync --no-extras
-      - run: uv run pytest -m "not slow and not bayes and not app"
-
-  slow:
-    name: Bayesian sampling tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
-      - run: uv sync --all-extras
-      - run: uv run pytest -m slow
-
-  docs:
-    name: Documentation
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
-      # The build runs the examples, including PyMC sampling and chart export.
-      - run: uv sync --all-extras --group docs
-      - run: uv run mkdocs build --strict
-
-  build:
-    name: Build distributions and the dashboard
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
-      - run: uv build
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dist
-          path: dist/
-      - run: uv sync --extra app
+      - uses: DeterminateSystems/determinate-nix-action@v3
       - name: Export the dashboard to WebAssembly
-        run: uv run python scripts/export_dashboard.py _site/app
+        run: nix shell --inputs-from . nixpkgs#uv --command uv run --extra app scripts/export_dashboard.py _site/app
+
+  checks:
+    # The single status to require, so adding or renaming a flake check never
+    # needs a branch protection change.
+    name: All checks
+    needs: [discover, check, dashboard]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every check to pass
+        env:
+          DISCOVER: ${{ needs.discover.result }}
+          CHECK: ${{ needs.check.result }}
+          DASHBOARD: ${{ needs.dashboard.result }}
+        run: |
+          echo "discover: $DISCOVER, flake checks: $CHECK, dashboard: $DASHBOARD"
+          [[ "$DISCOVER" == success && "$CHECK" == success && "$DASHBOARD" == success ]]

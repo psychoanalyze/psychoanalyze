@@ -51,11 +51,31 @@ $ uv run pytest -m "not slow and not bayes and not app"
 
 ## Continuous integration
 
-GitHub Actions runs the suite on Python 3.12, 3.13, and 3.14 with every
-extra, once more without extras, and the slow sampling tests on their own.
-It also lints with ruff, type-checks with ty, checks the dashboard notebook
-with `marimo check`, builds the documentation with `mkdocs build --strict`,
-and exports the dashboard to WebAssembly.
+The checks are the Nix flake's `checks`, each built from the exact packages
+in `uv.lock`:
+
+| Check | Runs |
+| --- | --- |
+| `tests-py312`, `tests-py313`, `tests-py314` | The suite without the slow tests, with every extra, on each Python version |
+| `tests-minimal` | The suite without extras |
+| `tests-slow` | The slow sampling tests |
+| `lint` | `ruff check` and `ruff format --check` |
+| `types` | `ty check` |
+| `notebook` | `marimo check` on the dashboard notebook |
+| `docs` | `mkdocs build --strict`, which also runs every example |
+| `build` | Builds the package with its build backend |
+
+With [Nix](https://nixos.org) installed, run all of them as CI does, or one
+by name:
+
+```console
+$ nix flake check
+$ nix build .#checks.x86_64-linux.tests-py314
+```
+
+GitHub Actions builds each check as its own job and also exports the
+dashboard to WebAssembly, which needs the network. The **All checks** job
+passes only when every other job does.
 
 ## Writing documentation examples
 
