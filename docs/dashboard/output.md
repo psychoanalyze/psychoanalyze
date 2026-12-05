@@ -51,14 +51,18 @@ value. The panels follow the block selection.
 
 ### Data
 
-Choose a **Data format** and press **Download data**. The download holds up to
-three tables:
+Choose a **Data format** and press **Download data**. The download holds the
+data, the results, and the settings that produced them:
 
 | Table | Contents | Included |
 | --- | --- | --- |
 | `trials` | One row per trial | When the data are trials: simulations, trial uploads, and online sessions |
 | `points` | Trial and hit counts per intensity, with hit rates and 95% Wilson intervals | Always |
 | `blocks` | The fit of each block | When the data are fitted |
+| `condition_contrasts` | Each condition's threshold difference from the reference | After a fit in the [Conditions](analyses.md#conditions) tab |
+| `condition_comparison` | Shared and separate thresholds ranked by PSIS-LOO | After a fit with the comparison ticked |
+| `threshold_tests` | Each subject's likelihood-ratio test | After **Run the test** |
+| `analysis` | The settings: PsychoAnalyze version, data source, mode, link function, fit method, guess and lapse rates, and the sampler and condition-model settings when PyMC sampled | Always |
 
 The `points` and `blocks` tables hold only the selected blocks, or every block
 when none is selected; the `trials` table always holds every trial.

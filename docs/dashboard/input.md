@@ -133,7 +133,8 @@ example sessions that ship with PsychoAnalyze.
 ### Uploading files
 
 Drop files on the area labeled "Drop trial or point files: CSV, TSV, Parquet,
-JSON, ZIP, or DuckDB. Data stays on this machine.", or click it to browse. You
+JSON, ZIP, or DuckDB, or PsychoPy exports. Data stays on this machine.", or
+click it to browse. You
 can choose several files at once. Once files are loaded, the area reports how
 many, and **Click to clear files.** removes them and brings back the example
 data. A new upload replaces the files you uploaded before, so choose all the
@@ -141,7 +142,7 @@ files you want to analyze together in one go.
 
 | Format | Extension | Notes |
 | --- | --- | --- |
-| CSV, TSV | `.csv`, `.tsv` | A header row with the column names |
+| CSV, TSV | `.csv`, `.tsv`, `.txt` | A header row with the column names |
 | Parquet | `.parquet` | |
 | JSON | `.json` | A list of records, or an object of columns |
 | NDJSON | `.ndjson` | One record per line |
@@ -208,6 +209,37 @@ print(upload.data)
 Name the column `Result` for the codes to be decoded. Under an alias such as
 `response`, codes 2 and 3 are rejected, because a result must otherwise be 0
 or 1.
+
+### PsychoPy exports
+
+A trial-by-trial export from [PsychoPy](https://psychopy.org), Builder's CSV or
+Coder's `saveAsWideText()` as CSV or tab-separated text, goes straight into the
+upload area. The dashboard recognizes it by PsychoPy's column names and
+converts it to trials as
+[`psychopy.read`](../guide/data.md#psychopy-exports) does: it finds the
+participant, block, intensity, correctness, and condition columns by their
+usual names, keeps identifiers such as `001` as text, skips rows without a
+trial, and rejects trials missing their intensity or correctness. A note in
+the center column names the column it used for each field:
+
+```python exec="on" session="dashboard-input" source="above" result="text"
+export = b"""participant,cue,thisIntensity,key_resp.corr,psychopyVersion
+001,cued,0.5,True,2025.2.1
+001,uncued,0.5,False,2025.2.1
+,,,,2025.2.1
+"""
+upload = controls.read_upload("experiment.csv", export, {"Condition": "cue"})
+print(upload.notes[0])
+print(upload.data)
+```
+
+When an experiment names its stimulus variable differently, records more than
+one correctness column, or has a condition column, open **PsychoPy column
+mapping** under the upload area and type the source column of any field:
+**Subject**, **Block**, **Intensity**, **Result**, or **Condition**. Fields
+left empty are found by name. A mapping treats every uploaded file as a
+PsychoPy export, so clear it before uploading other files. Export `.psydat`
+files and spreadsheets as trial-by-trial CSV from PsychoPy first.
 
 ### Several files at once
 

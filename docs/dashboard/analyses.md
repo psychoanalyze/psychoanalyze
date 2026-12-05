@@ -1,11 +1,12 @@
 # Analyses
 
-Below the three columns, the **Analyses** section has eight tabs. The dashboard
+Below the three columns, the **Analyses** section has nine tabs. The dashboard
 keeps the open tab while you work, and it opens on **Bayesian workflow**.
 
 | Tab | Works on |
 | --- | --- |
 | [Bayesian workflow](#bayesian-workflow) | The current data, link function, and guess and lapse rates |
+| [Conditions](#conditions) | The current data's `Condition` column |
 | [Adaptive procedures](#adaptive-procedures) | The observer set in the Simulation mode |
 | [Link functions](#link-functions) | The current data and guess and lapse rates |
 | [Weber's law](#webers-law) | The bundled discrimination data |
@@ -162,6 +163,58 @@ A chart shows the posterior means ± 1 standard deviation at each width; flat
 lines mean robust estimates. The check starts from the default threshold
 prior and the default model, partial pooling with slopes per block and a
 binomial likelihood, and it samples afresh each time.
+
+## Conditions
+
+The tab compares thresholds between experimental conditions measured in the
+same subjects, such as with and without a cue. It works on data with a
+`Condition` column holding two or more labels; for a PsychoPy export, name the
+condition column under [PsychoPy column mapping](input.md#psychopy-exports).
+Otherwise it says so: "The current data have no **Condition** column with two
+or more labels." The threshold is each curve's midpoint, and the first
+condition in sorted order is the reference.
+[Comparing conditions](../guide/bayes.md#comparing-conditions) and
+[Differences between conditions](../guide/analyses.md#differences-between-conditions)
+in the user guide explain both methods.
+
+### Bayesian condition fit (PyMC)
+
+**Model settings (JSON)** holds the settings of
+[`ConditionFit`][psychoanalyze.bayes.conditions.ConditionFit], filled in with
+its defaults for two-alternative forced choice: separate thresholds, a shared
+slope and lapse rate, the guess rate fixed at 0.5, and a baseline offset per
+subject. Edit any parameter's `mode` (`shared`, `separate`, or `fixed`), its
+`prior` or `fixed` values, or the curve `family`. Settings that cannot be read
+or are invalid show a red message. With **Also compare shared and separate
+thresholds (PSIS-LOO)** ticked, the fit samples both threshold models.
+
+**Fit conditions** samples the model with NUTS, using the **Sampler settings**
+of the [Model](input.md#model) section and a fixed seed. Like the other PyMC
+steps, it needs a local install with the `bayes` extra; in the browser, a note
+says so and only the likelihood-ratio test runs. The results:
+
+- **Threshold differences from the reference**: for each condition, the
+  posterior median of its difference from the reference, the 5% and 95%
+  quantiles, and the posterior probability that the difference is positive.
+- A convergence check, "No convergence problems." or a list of divergences,
+  R-hat above 1.01, or bulk effective sample sizes below 400, each with a
+  remedy.
+- A chart of each condition's data and its posterior median curve with a 90%
+  credible band, for a subject at the population baseline.
+- With the comparison ticked, **Shared or separate thresholds?**: both models
+  ranked by expected log predictive density, with the difference from the best
+  (`elpd_diff`), its standard error (`dse`), stacking weights, Pareto k flags,
+  and each model's convergence diagnostics.
+
+### Likelihood-ratio test
+
+For each subject tested in two or more conditions, **Run the test** compares one
+logistic threshold for every condition with one per condition, with a shared
+slope and the **guess rate** and **lapse rate** fixed (0.5 and 0.02 by
+default), and calibrates the statistic with **simulations** from the
+shared-threshold fit (199 by default). The table lists each subject's
+statistic, p-value, and whether the observed or simulated fits ended at a
+parameter bound. The test needs no PyMC, so it runs in the browser too.
 
 ## Adaptive procedures
 

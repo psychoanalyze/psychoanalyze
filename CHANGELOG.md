@@ -49,10 +49,11 @@ runs in the browser.
 - Command-line tools: `simulate`, `validate`, `points`, `fit`, `compare`,
   `plot`, `adaptive`, `bayes`, `weber`, `strength-duration`, `datasets`, and
   `app`.
-- A marimo dashboard for simulation, uploads, example data, online sessions
-  with keyboard shortcuts, maximum-likelihood and Bayesian fits, parameter
-  recovery, the Bayesian workflow, threshold analyses, and downloads; it also
-  runs in the browser through WebAssembly.
+- A marimo dashboard for simulation, uploads (PsychoPy exports included),
+  example data, online sessions with keyboard shortcuts, maximum-likelihood
+  and Bayesian fits, parameter recovery, the Bayesian workflow, condition
+  comparisons, threshold analyses, and downloads that record the analysis
+  settings; it also runs in the browser through WebAssembly.
 - A documentation site with a user guide, a dashboard guide, executable
   specifications, and an API reference.
 

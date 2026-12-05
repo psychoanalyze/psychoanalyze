@@ -156,6 +156,7 @@ def _(
     about_panel,
     adaptive_panel,
     bayes_panel,
+    conditions_panel,
     contract_panel,
     get_tab,
     links_panel,
@@ -168,6 +169,7 @@ def _(
     analysis_tabs = mo.ui.tabs(
         {
             "Bayesian workflow": bayes_panel,
+            "Conditions": conditions_panel,
             "Adaptive procedures": adaptive_panel,
             "Link functions": links_panel,
             "Weber's law": weber_panel,
@@ -377,9 +379,15 @@ def _(ctl, mo):
         multiple=True,
         kind="area",
         label=(
-            "Drop trial or point files: CSV, TSV, Parquet, JSON, ZIP, or DuckDB. "
-            "Data stays on this machine."
+            "Drop trial or point files: CSV, TSV, Parquet, JSON, ZIP, or DuckDB, "
+            "or PsychoPy exports. Data stays on this machine."
         ),
+    )
+    psychopy_columns = mo.ui.dictionary(
+        {
+            field: mo.ui.text(placeholder="found by name", label=field)
+            for field in ("Subject", "Block", "Intensity", "Result", "Condition")
+        }
     )
     example_subject = mo.ui.dropdown(
         options={"Monkey U": "U", "Monkey Y": "Y", "Monkey Z": "Z"},
@@ -406,6 +414,7 @@ def _(ctl, mo):
         batch_rates,
         example_dimension,
         example_subject,
+        psychopy_columns,
         upload,
     )
 
@@ -552,6 +561,7 @@ async def _(
     online_session,
     pl,
     preset,
+    psychopy_columns,
     resample,
     sim_design,
     sim_params,
@@ -586,7 +596,15 @@ async def _(
             # The browser installs DuckDB (and Arrow, to read it) on first use.
             await ctl.ensure("duckdb")
             await ctl.ensure("pyarrow")
-        _uploads = [(f.name, ctl.read_upload(f.name, f.contents)) for f in upload.value]
+        _columns = {
+            field: source.strip()
+            for field, source in psychopy_columns.value.items()
+            if source.strip()
+        }
+        _uploads = [
+            (f.name, ctl.read_upload(f.name, f.contents, _columns))
+            for f in upload.value
+        ]
         dataset = ctl.Dataset(
             ctl.combine(_uploads),
             ", ".join(name for name, _ in _uploads),
@@ -803,6 +821,7 @@ def _(
     online_rates,
     online_settings,
     preset,
+    psychopy_columns,
     resample,
     sample_button,
     sampler,
@@ -853,6 +872,23 @@ def _(
                 "points need **Intensity**, **Hits**, and **n trials**. "
                 "Optional keys: **Subject**, **Session**, **Block**."
             ).style({"font-size": "0.85rem"}),
+            mo.accordion(
+                {
+                    "PsychoPy column mapping": mo.vstack(
+                        [
+                            mo.md(
+                                "PsychoPy trial-by-trial exports are converted to "
+                                "trials, finding each column by its usual name. "
+                                "Name a source column here to choose it instead, "
+                                "for example **Result** `detect.corr` or "
+                                "**Condition** `cue`. A mapping treats every "
+                                "uploaded file as a PsychoPy export."
+                            ).style({"font-size": "0.85rem"}),
+                            *psychopy_columns.elements.values(),
+                        ]
+                    )
+                }
+            ),
             mo.md("**Or explore the example data**" if not upload.value else ""),
             *(
                 [example_subject, example_dimension, example_session]
@@ -1030,9 +1066,27 @@ def _(
 
 
 @app.cell(hide_code=True)
-def _(chosen_blocks, ctl, data_format, dataset, fitted, mo):
+def _(
+    chosen_blocks,
+    condition_comparison,
+    condition_config,
+    condition_fit,
+    ctl,
+    data_format,
+    dataset,
+    fit_method,
+    fit_rates,
+    fitted,
+    input_mode,
+    link,
+    mo,
+    pa,
+    sampler,
+    threshold_table,
+):
     _fmt = data_format.value
     _single = False
+    _sampled = fit_method.value == "pymc" or condition_fit is not None
 
     def _tables():
         return {
@@ -1043,6 +1097,20 @@ def _(chosen_blocks, ctl, data_format, dataset, fitted, mo):
             "blocks": ctl.only(fitted.params, chosen_blocks)
             if fitted is not None
             else None,
+            "condition_contrasts": pa.bayes.conditions.contrasts(condition_fit)
+            if condition_fit is not None
+            else None,
+            "condition_comparison": condition_comparison,
+            "threshold_tests": threshold_table,
+            "analysis": ctl.analysis_record(
+                source=dataset.label,
+                mode=input_mode.value,
+                link=link.value,
+                method=fit_method.value,
+                rates=fit_rates,
+                sampler=sampler.value if _sampled else None,
+                conditions=condition_config if condition_fit is not None else None,
+            ),
         }
 
     _name = ctl.export_name(_fmt, prefix=f"{ctl.stamp()}_psychoanalyze", single=_single)
@@ -1639,6 +1707,252 @@ def _(
         gap=1,
     )
     return (bayes_panel,)
+
+
+@app.cell(hide_code=True)
+def _(ctl, mo):
+    condition_pymc = ctl.installed("pymc")
+    condition_text = mo.ui.text_area(
+        value=ctl.DEFAULT_CONDITION_SETTINGS,
+        label="Model settings (JSON)",
+        rows=16,
+        full_width=True,
+    )
+    condition_compare = mo.ui.checkbox(
+        label="Also compare shared and separate thresholds (PSIS-LOO)"
+    )
+    condition_run = mo.ui.run_button(
+        label="Fit conditions", kind="success", disabled=not condition_pymc
+    )
+    threshold_settings = mo.ui.dictionary(
+        {
+            "guess": mo.ui.number(0.0, 0.99, 0.01, value=0.5, label="guess rate"),
+            "lapse": mo.ui.number(0.0, 0.5, 0.005, value=0.02, label="lapse rate"),
+            "simulations": mo.ui.number(19, 9999, 10, value=199, label="simulations"),
+        }
+    )
+    threshold_run = mo.ui.run_button(label="Run the test")
+    return (
+        condition_compare,
+        condition_pymc,
+        condition_run,
+        condition_text,
+        threshold_run,
+        threshold_settings,
+    )
+
+
+@app.cell(hide_code=True)
+def _(
+    condition_compare,
+    condition_run,
+    condition_text,
+    ctl,
+    dataset,
+    mo,
+    pa,
+    sampler,
+):
+    condition_fit, condition_comparison = None, None
+    condition_config, condition_error = None, None
+    if ctl.has_conditions(dataset.data):
+        _count = dataset.data.get_column(ctl.CONDITION).drop_nulls().n_unique()
+        try:
+            condition_config = ctl.condition_settings(condition_text.value, _count)
+        except ValueError as exc:
+            condition_error = str(exc)
+    if condition_run.value and condition_config is not None:
+        _s = sampler.value
+        _options = {
+            "draws": int(_s["draws"]),
+            "tune": int(_s["tune"]),
+            "chains": int(_s["chains"]),
+            "target_accept": float(_s["target_accept"]),
+            "seed": 1,
+        }
+        _model = pa.bayes.conditions
+        try:
+            with mo.status.spinner(title="Sampling the condition model…"):
+                if condition_compare.value:
+                    _fits = {
+                        name: _model.fit(
+                            dataset.data, config=config, log_likelihood=True, **_options
+                        )
+                        for name, config in _model.threshold_configs(
+                            condition_config
+                        ).items()
+                    }
+                    condition_comparison = _model.compare(_fits)
+                    condition_fit = _fits[
+                        "Separate thresholds"
+                        if condition_config.threshold.mode == "separate"
+                        else "Shared threshold"
+                    ]
+                else:
+                    condition_fit = _model.fit(
+                        dataset.data, config=condition_config, **_options
+                    )
+        except Exception as exc:  # noqa: BLE001 - shown to the user
+            condition_error = f"Sampling failed: {exc}"
+    return condition_comparison, condition_config, condition_error, condition_fit
+
+
+@app.cell(hide_code=True)
+def _(ctl, dataset, mo, threshold_run, threshold_settings):
+    threshold_table, threshold_error = None, None
+    if threshold_run.value and ctl.has_conditions(dataset.data):
+        _s = threshold_settings.value
+        try:
+            with mo.status.spinner(title="Simulating under shared thresholds…"):
+                threshold_table = ctl.threshold_tests(
+                    dataset.data,
+                    guess=float(_s["guess"]),
+                    lapse=float(_s["lapse"]),
+                    simulations=int(_s["simulations"]),
+                )
+        except Exception as exc:  # noqa: BLE001 - shown to the user
+            threshold_error = str(exc)
+    return threshold_error, threshold_table
+
+
+@app.cell(hide_code=True)
+def _(
+    condition_compare,
+    condition_comparison,
+    condition_error,
+    condition_fit,
+    condition_pymc,
+    condition_run,
+    condition_text,
+    ctl,
+    dataset,
+    mo,
+    pa,
+    threshold_error,
+    threshold_run,
+    threshold_settings,
+    threshold_table,
+):
+    def _table(frame):
+        return mo.ui.table(
+            frame,
+            selection=None,
+            show_column_summaries=False,
+            show_download=False,
+            format_mapping={
+                c: "{:.4g}" for c, t in frame.schema.items() if t.is_float()
+            },
+        )
+
+    _intro = mo.md(
+        "Compare thresholds between experimental conditions measured in the same "
+        "subjects, such as with and without a cue. The threshold is each curve's "
+        "midpoint, and the first condition in sorted order is the reference."
+    )
+    if not ctl.has_conditions(dataset.data):
+        conditions_panel = mo.vstack(
+            [
+                _intro,
+                mo.callout(
+                    mo.md(
+                        "The current data have no **Condition** column with two or "
+                        "more labels. In **Batch**, upload trials or points with "
+                        "one; for a PsychoPy export, name its condition column "
+                        "under **PsychoPy column mapping**."
+                    ),
+                    kind="info",
+                ),
+            ]
+        )
+    else:
+        _bayes = [
+            mo.md("### Bayesian condition fit (PyMC)"),
+            mo.md(
+                "The defaults describe two-alternative forced choice: separate "
+                "thresholds, a shared slope and lapse rate, the guess rate fixed at "
+                "0.5, and a baseline offset per subject. Edit the settings to "
+                "share, separate, or fix each parameter (`mode`), or change the "
+                "curve `family`. Sampling uses the **Sampler settings** of the "
+                "**Model** section."
+            ).style({"font-size": "0.9rem"}),
+            condition_text,
+            condition_compare,
+        ]
+        if condition_pymc:
+            _bayes.append(condition_run)
+        else:
+            _bayes.append(
+                mo.callout(
+                    mo.md(
+                        "Condition fits need PyMC, which does not run in the "
+                        "browser. Install PsychoAnalyze locally with "
+                        "`pip install 'psychoanalyze[bayes,app]'`. The "
+                        "likelihood-ratio test below runs here."
+                    ),
+                    kind="info",
+                )
+            )
+        if condition_error:
+            _bayes.append(mo.callout(mo.md(condition_error), kind="danger"))
+        if condition_fit is not None:
+            _model = pa.bayes.conditions
+            _contrasts = _model.contrasts(condition_fit).rename(
+                {
+                    "condition": "Condition",
+                    "reference": "Reference",
+                    "median": "Difference",
+                    "lower": "5%",
+                    "upper": "95%",
+                    "p_positive": "P(difference > 0)",
+                }
+            )
+            _problems = ctl.condition_problems(_model.diagnostics(condition_fit))
+            _bayes += [
+                mo.md(
+                    "**Threshold differences from the reference**: posterior "
+                    "median and 90% credible interval, in stimulus units."
+                ),
+                _table(_contrasts),
+                mo.callout(
+                    mo.md(
+                        "No convergence problems."
+                        if not _problems
+                        else "\n".join(f"- {p}" for p in _problems)
+                    ),
+                    kind="success" if not _problems else "warn",
+                ),
+                ctl.condition_chart(dataset.data, condition_fit),
+            ]
+            if condition_comparison is not None:
+                _bayes += [
+                    mo.md(
+                        "**Shared or separate thresholds?** Ranked by expected log "
+                        "predictive density (ELPD), higher is better; "
+                        "`elpd_diff` is the difference from the best and `dse` its "
+                        "standard error."
+                    ),
+                    _table(condition_comparison),
+                ]
+        elif condition_pymc and not condition_error:
+            _bayes.append(
+                mo.md("Press **Fit conditions** to sample the model with NUTS.")
+            )
+        _test = [
+            mo.md("### Likelihood-ratio test"),
+            mo.md(
+                "For each subject, tests one logistic threshold for every condition "
+                "against one per condition, with a shared slope and fixed guess and "
+                "lapse rates, calibrated by simulating from the shared-threshold fit."
+            ).style({"font-size": "0.9rem"}),
+            mo.hstack(list(threshold_settings.elements.values()), justify="start"),
+            threshold_run,
+        ]
+        if threshold_error:
+            _test.append(mo.callout(mo.md(threshold_error), kind="danger"))
+        if threshold_table is not None:
+            _test.append(_table(threshold_table))
+        conditions_panel = mo.vstack([_intro, *_bayes, *_test], gap=1)
+    return (conditions_panel,)
 
 
 @app.cell(hide_code=True)
