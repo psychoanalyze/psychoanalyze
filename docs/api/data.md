@@ -1,7 +1,7 @@
 # Data
 
-The data hierarchy, trials → points → blocks → sessions, and reading and
-writing tables.
+The data hierarchy, trials → points → blocks → sessions, reading and
+writing tables, and PsychoPy exports.
 
 ::: psychoanalyze.data.trials
 
@@ -14,3 +14,5 @@ writing tables.
 ::: psychoanalyze.data.views
 
 ::: psychoanalyze.data.io
+
+::: psychoanalyze.data.psychopy

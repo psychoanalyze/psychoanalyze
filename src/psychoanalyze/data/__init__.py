@@ -13,8 +13,10 @@ Submodules:
 - [`views`][psychoanalyze.data.views]: raw, log, and z-scored views of a column.
 - [`io`][psychoanalyze.data.io]: reading and writing CSV, Parquet, JSON, ZIP,
   and DuckDB.
+- [`psychopy`][psychoanalyze.data.psychopy]: trials from PsychoPy's
+  trial-by-trial exports.
 """
 
-from psychoanalyze.data import blocks, io, points, sessions, trials, views
+from psychoanalyze.data import blocks, io, points, psychopy, sessions, trials, views
 
-__all__ = ["blocks", "io", "points", "sessions", "trials", "views"]
+__all__ = ["blocks", "io", "points", "psychopy", "sessions", "trials", "views"]
