@@ -392,6 +392,142 @@ cache = pa.bayes.FitCache(".psychoanalyze-cache")
 result, cached = cache.fit(trials, pooling="partial", seed=1)
 ```
 
+## Comparing conditions
+
+When one experiment measures the same subjects under several conditions, such
+as with and without a cue, the question is usually how far the thresholds
+differ. [`conditions.fit`][psychoanalyze.bayes.conditions.fit] fits one curve
+per condition and the difference of each condition's threshold from the
+reference, the first condition in sorted order. It needs a `Condition` column
+and takes trials (`Result`) or counts (`Hits` and `n trials`). The threshold
+here is the curve's midpoint, halfway between the guess rate and the upper
+asymptote. With several subjects, each subject also gets a baseline offset of
+its threshold, so the conditions are compared within subjects.
+
+Four subjects, each tested with and without a cue in two-alternative forced
+choice; the cue lowers the threshold by 0.4:
+
+```python exec="on" session="bayes" source="above" result="text"
+import numpy as np
+from psychoanalyze.bayes import conditions
+
+rng = np.random.default_rng(7)
+frames = []
+for subject, offset in zip("ABCD", rng.normal(0, 0.2, 4), strict=True):
+    for condition, shift in (("cued", 0.0), ("uncued", 0.4)):
+        observer = pa.Psychometric(x0=1.0 + offset + shift, k=3.0, gamma=0.5)
+        run = pa.simulate(observer, levels=[0.25, 0.5, 0.75, 1, 1.5, 2, 3], seed=rng)
+        frames.append(
+            run.trials.with_columns(
+                Subject=pl.lit(subject), Condition=pl.lit(condition)
+            )
+        )
+cueing = pl.concat(frames)
+
+fitted = conditions.fit(cueing, draws=500, seed=1)
+print(conditions.contrasts(fitted))
+print(conditions.diagnostics(fitted))
+```
+
+[`contrasts`][psychoanalyze.bayes.conditions.contrasts] gives each difference
+from the reference: its posterior median, a 90% credible interval, and
+`p_positive`, the posterior probability that it is positive.
+[`diagnostics`][psychoanalyze.bayes.conditions.diagnostics] condenses the
+convergence checks of [Sampling and convergence](#sampling-and-convergence)
+into the largest R-hat, the smallest effective sample sizes, and the number of
+divergences. A few subjects inform the spread of their offsets only weakly,
+which can cause divergences; a higher `target_accept`, such as 0.99, or more
+subjects remove them. The samples are an xarray `DataTree` whose posterior
+holds `condition_midpoint`, `condition_slope`, `gamma`, and `lam` by
+condition, and `threshold_difference` by comparison.
+
+[`curves`][psychoanalyze.bayes.conditions.curves] gives each condition's
+posterior median curve and 90% band for a subject at the population baseline,
+which the psychometric plot draws over the data colored by condition:
+
+```python exec="on" session="bayes" source="above" html="true"
+bands = conditions.curves(fitted)
+chart = pa.plot.psychometric(
+    points=pa.aggregate(cueing, by=["Condition"]),
+    fit=bands.select("Condition", "Intensity", "psi"),
+    band=bands.select("Condition", "Intensity", "lower", "upper"),
+    color="Condition",
+    thresholds=False,
+    interactive=False,
+)
+print(pa.plot.to_bytes(chart, "svg").decode())  # markdown-exec: hide
+```
+
+### Constraints and priors
+
+A [`ConditionFit`][psychoanalyze.bayes.conditions.ConditionFit] sets the curve
+family and constrains each parameter across conditions: `shared` estimates one
+value for all conditions, `separate` one per condition, and `fixed` uses given
+values. The defaults describe two-alternative forced choice:
+
+| Parameter | Default | Prior |
+| --- | --- | --- |
+| `threshold` | `separate` | Normal(0, 2.5) for the reference, and Normal(0, 1) (`shift_prior`) for each other condition's shift |
+| `slope` | `shared` | Normal(0, 1) on the log slope |
+| `guess` | `fixed` at 0.5 | |
+| `lapse` | `shared` | 0.5 × Beta(1, 19) |
+
+The family is `logistic`, `probit` (cumulative normal), `gumbel`, or `weibull`,
+which works on log intensity and needs positive intensities. Threshold and
+log-slope priors are on the standardized scale, with intensities centered and
+scaled by their trial-weighted mean and standard deviation; `distribution` may
+make them Student-t with 4 degrees of freedom. Rate priors are Beta shapes,
+scaled to `upper`, or `uniform`. Fixed values are in stimulus units: one for
+all conditions, or one per condition in sorted order. `subject_sd` sets the
+half-normal scale of the subjects' offsets.
+
+[`from_options`][psychoanalyze.bayes.conditions.from_options] reads the same
+settings from a JSON-compatible mapping and keeps the defaults for whatever it
+omits, which suits configuration files:
+
+```python exec="on" session="bayes" source="above" result="text"
+yes_no = conditions.from_options(
+    {
+        "family": "probit",
+        "slope": {"mode": "separate", "distribution": "student_t", "prior": [0, 0.5]},
+        "guess": {"mode": "shared", "prior": [1, 9], "upper": 0.3},
+        "lapse": {"mode": "fixed", "fixed": 0.02},
+    }
+)
+yes_no.validate(2)
+print(yes_no.threshold, yes_no.slope, sep="\n")
+```
+
+Settings are checked before sampling: unknown families or modes, invalid priors,
+fixed values out of range, and guess and lapse bounds that leave no room for a
+rising curve raise a `ValueError`, as does fixing every parameter. With
+separate thresholds and several subjects, subjects tested in more than one
+condition must link every condition to the reference, or the differences would
+be confounded with the subjects.
+
+### Shared or separate thresholds
+
+Whether the conditions differ at all is a comparison of two models: one
+threshold for every condition, or one each.
+[`threshold_configs`][psychoanalyze.bayes.conditions.threshold_configs] makes
+both from one set of settings, and
+[`compare`][psychoanalyze.bayes.conditions.compare] ranks fits of the same rows
+by PSIS-LOO, as in [Comparing models](#comparing-models), with each fit's
+diagnostics alongside:
+
+```python exec="on" session="bayes" source="above" result="text"
+candidates = {
+    name: conditions.fit(cueing, config=config, log_likelihood=True, draws=500, seed=1)
+    for name, config in conditions.threshold_configs().items()
+}
+ranking = conditions.compare(candidates)
+print(ranking.select("model", "elpd", "elpd_diff", "dse", "weight", "divergences"))
+```
+
+Each held-out observation is one row of the data, here one trial, so the
+comparison is about predicting new trials from the same subjects. Fits from
+different data, or sampled without `log_likelihood=True`, are refused.
+
 ## Plots
 
 [`pa.plot.bayes`][psychoanalyze.plot.bayes] has a chart for each step. Every

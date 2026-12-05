@@ -11,6 +11,9 @@ Two engines share one interface:
 
 Both return per-block summaries shaped like maximum-likelihood fits, so the same
 plots and tables work for every method.
+[`conditions`][psychoanalyze.bayes.conditions] fits curves across experimental
+conditions with shared, separate, or fixed parameters and compares their
+thresholds.
 
 The PyMC side follows the Bayesian workflow:
 
@@ -28,6 +31,7 @@ bayes.sensitivity(trials)          # robustness to the threshold prior
 ```
 """
 
+from psychoanalyze.bayes import conditions
 from psychoanalyze.bayes.cache import FitCache, cache_key
 from psychoanalyze.bayes.compare import (
     Sensitivity,
@@ -71,6 +75,7 @@ __all__ = [
     "Uniform",
     "cache_key",
     "compare",
+    "conditions",
     "default_priors",
     "elpd_difference_z",
     "fit",

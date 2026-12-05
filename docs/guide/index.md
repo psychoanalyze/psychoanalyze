@@ -66,7 +66,7 @@ and the sigmoid families $F$ can take.
 | [Psychometric functions](psychometric.md) | Parameters, sigmoid families, thresholds at any performance level, and GLM conversions |
 | [Simulation](simulation.md) | Simulated experiments with known ground truth, between-unit spread, learning, and parameter recovery |
 | [Maximum likelihood](fitting.md) | Fixed and free guess and lapse rates, confidence intervals, goodness of fit, and comparing families |
-| [Bayesian workflow](bayes.md) | Grid posteriors, hierarchical PyMC models, priors, diagnostics, predictive checks, and model comparison |
+| [Bayesian workflow](bayes.md) | Grid posteriors, hierarchical PyMC models, priors, diagnostics, predictive checks, model comparison, and threshold differences between conditions |
 | [Adaptive procedures](adaptive.md) | Staircases and the Psi method, against a simulated observer or in a live experiment |
 | [Threshold analyses](analyses.md) | Weber's law, strength–duration curves, and thresholds over time |
 | [Plots](plotting.md) | Psychometric plots and their options, the theme, and saving charts |

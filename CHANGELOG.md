@@ -36,7 +36,10 @@ runs in the browser.
   models (partial, no, or complete pooling; binomial or beta-binomial) with
   the Bayesian workflow: priors in familiar notation, prior and posterior
   predictive checks, diagnostics with remedies, LOO and WAIC comparison, prior
-  sensitivity, shrinkage, reports, NetCDF export, and a fit cache.
+  sensitivity, shrinkage, reports, NetCDF export, and a fit cache. Condition
+  fits estimate threshold differences between experimental conditions, with
+  each parameter shared, separate, or fixed across conditions, and compare
+  shared against separate thresholds by LOO.
 - Threshold analyses: Weber's law, strength–duration curves, and thresholds
   over time, with detection and discrimination data from nerve-cuff
   stimulation experiments bundled as `psychoanalyze.datasets`.
