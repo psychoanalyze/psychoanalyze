@@ -42,7 +42,8 @@ runs in the browser.
   shared against separate thresholds by LOO.
 - Threshold analyses: Weber's law, strength–duration curves, and thresholds
   over time, with detection and discrimination data from nerve-cuff
-  stimulation experiments bundled as `psychoanalyze.datasets`.
+  stimulation experiments bundled as `psychoanalyze.datasets`, and a
+  bootstrap likelihood-ratio test of threshold differences between conditions.
 - Altair plots for psychometric functions, the Bayesian workflow, adaptive
   runs, and threshold analyses, exportable as SVG, PNG, PDF, HTML, or JSON.
 - Command-line tools: `simulate`, `validate`, `points`, `fit`, `compare`,

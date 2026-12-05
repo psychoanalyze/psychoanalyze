@@ -22,7 +22,7 @@ pa.plot.psychometric(...)
 | [Fitting](api/fitting.md) | Maximum likelihood and link comparison |
 | [Bayesian models](api/bayes.md) | Grid posteriors, PyMC models, priors, diagnostics, comparison |
 | [Adaptive procedures](api/adaptive.md) | Staircases and the Psi method |
-| [Threshold analyses](api/analysis.md) | Weber's law, strength–duration, thresholds over time |
+| [Threshold analyses](api/analysis.md) | Weber's law, strength–duration, thresholds over time, condition differences |
 | [Datasets](api/datasets.md) | Bundled nerve-cuff data |
 | [Plots](api/plot.md) | Altair charts and export |
 | [Dashboard controls](api/dashboard.md) | The logic behind the dashboard |

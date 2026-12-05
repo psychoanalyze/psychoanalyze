@@ -202,7 +202,44 @@ chart = pa.plot.thresholds_over_time(over_time, trend=trend, y_title="Threshold 
 print(pa.plot.to_bytes(chart, "svg").decode())  # markdown-exec: hide
 ```
 
+## Differences between conditions
+
+Does a cue, a drug, or an electrode configuration shift one subject's
+threshold? [`threshold_test`][psychoanalyze.analysis.conditions.threshold_test]
+answers with a likelihood-ratio test of two logistic models of data in two or
+more conditions: one threshold for every condition, against one per condition.
+Both share one slope and hold the guess and lapse rates fixed, at 0.5 and 0.02
+by default for two-alternative forced choice. The statistic, twice the
+log-likelihood ratio, is calibrated by a parametric bootstrap: it is
+recomputed on data simulated from the fitted shared-threshold model, so the
+p-value does not lean on the $\chi^2$ approximation, which is poor with few
+trials. The data need a `Condition` column and may be trials or counts:
+
+```python exec="on" session="analyses" source="above" result="text"
+from psychoanalyze.analysis import conditions
+
+counts = pl.DataFrame(
+    {
+        "Intensity": [-2, -1, 0, 1, 2] * 2,
+        "Hits": [62, 73, 84, 93, 99, 55, 68, 75, 91, 98],
+        "n trials": [100] * 10,
+        "Condition": ["A"] * 5 + ["B"] * 5,
+    }
+)
+result = conditions.threshold_test(counts, simulations=999, seed=0)
+print(result)
+```
+
+The p-value is $(1 + r)/(1 + n)$, where $r$ of the $n$ simulations reach the
+observed statistic, so 999 simulations resolve p-values down to 0.001.
+`at_boundary` reports whether a fit to the observed data ended at a parameter
+bound, and `bootstrap_boundary_count` how many simulated fits did; boundary
+fits, typical of data without a rising part, make the test less reliable. The
+test takes one subject at a time. To pool subjects, estimate the guess and
+lapse rates, or measure how large the shift is, use the Bayesian
+[condition fits](bayes.md#comparing-conditions).
+
 The [`weber`](cli.md#weber) and [`strength-duration`](cli.md#strength-duration)
 commands run the first two analyses from the command line, and the dashboard's
-analyses panel runs all three on the bundled data (see the [dashboard
+analyses panel runs the first three on the bundled data (see the [dashboard
 guide](../dashboard/index.md)).
