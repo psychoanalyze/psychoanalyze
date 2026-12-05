@@ -84,9 +84,10 @@ When the browser window is 1100 pixels wide or less, the columns stack into
 one, inputs first.
 
 Below the columns, the **Analyses** tabs take the current data or the bundled
-datasets further: **Bayesian workflow**, **Adaptive procedures**, **Link
-functions**, **Weber's law**, **Strength–duration**, **Thresholds over time**,
-**Data contract**, and **About**. See [Analyses](analyses.md).
+datasets further: **Bayesian workflow**, **Conditions**, **Adaptive
+procedures**, **Link functions**, **Weber's law**, **Strength–duration**,
+**Thresholds over time**, **Data contract**, and **About**. See
+[Analyses](analyses.md).
 
 The dashboard is reactive: when you change a control, everything that depends
 on it is recomputed. Computations that take long wait for a button instead:
@@ -146,14 +147,16 @@ session.
 
 ## In this guide
 
-- [Inputs](input.md): simulating, uploading, exploring the example data,
-  recording online sessions, and choosing the model.
+- [Inputs](input.md): simulating, uploading data and PsychoPy exports,
+  exploring the example data, recording online sessions, and choosing the
+  model.
 - [Chart and fits](viz.md): the psychometric chart, the fitting methods,
   selecting blocks, and the trial-by-trial replay.
 - [Outputs](output.md): per-block estimates, parameter recovery, and
   downloads.
-- [Analyses](analyses.md): the Bayesian workflow, adaptive procedures, link
-  functions, Weber's law, strength–duration curves, and thresholds over time.
+- [Analyses](analyses.md): the Bayesian workflow, condition comparisons,
+  adaptive procedures, link functions, Weber's law, strength–duration curves,
+  and thresholds over time.
 
 The logic behind the dashboard lives in
 [`psychoanalyze.dashboard.controls`](../api/dashboard.md), where you can reuse

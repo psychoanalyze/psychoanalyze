@@ -13,9 +13,10 @@ import datetime as dt
 import importlib
 import importlib.util
 import io
+import json
 import sys
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -24,9 +25,12 @@ import numpy as np
 import polars as pl
 
 from psychoanalyze import adaptive, fitting, simulation
+from psychoanalyze.analysis import conditions as condition_tests
+from psychoanalyze.bayes import conditions as pa_conditions
 from psychoanalyze.bayes.spec import Priors, required
 from psychoanalyze.data import io as pa_io
 from psychoanalyze.data import points as pa_points
+from psychoanalyze.data import psychopy
 from psychoanalyze.data import trials as pa_trials
 from psychoanalyze.data.blocks import with_label
 from psychoanalyze.links import get_link
@@ -50,6 +54,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
 
     import altair as alt
+    import xarray as xr
 
     from psychoanalyze.bayes.priors import Beta
     from psychoanalyze.plot.export import ChartFormat
@@ -431,15 +436,30 @@ class Upload:
         return self.data is not None
 
 
-UPLOAD_TYPES = (".csv", ".tsv", ".parquet", ".json", ".ndjson", ".zip", ".duckdb")
+UPLOAD_TYPES = (
+    ".csv",
+    ".tsv",
+    ".txt",
+    ".parquet",
+    ".json",
+    ".ndjson",
+    ".zip",
+    ".duckdb",
+)
 
 
-def read_upload(name: str, contents: bytes) -> Upload:
+def read_upload(
+    name: str, contents: bytes, columns: Mapping[str, str] | None = None
+) -> Upload:
     """Read an uploaded file of trials or points and check it.
 
     Trial results coded 0–3 (miss, hit, false alarm, correct rejection) are
     decoded to yes/no, with catch trials moved to intensity 0, whatever the
     result column is called (`Result`, `response`, ...).
+
+    A PsychoPy trial-by-trial export is converted to trials (see
+    [`psychopy`][psychoanalyze.data.psychopy]), and so is any file when
+    `columns` names source columns, with a note naming the columns used.
     """
     try:
         frame = pa_io.read(contents, filename=name)
@@ -450,6 +470,8 @@ def read_upload(name: str, contents: bytes) -> Upload:
         )
     except (ValueError, KeyError, OSError, pl.exceptions.PolarsError) as exc:
         return Upload(error=f"Could not read {name}: {exc}")
+    if columns or _is_psychopy(name, contents, frame):
+        return _psychopy_upload(name, contents, columns)
     notes: list[str] = []
     try:
         if pa_points.is_points(frame):
@@ -464,6 +486,40 @@ def read_upload(name: str, contents: bytes) -> Upload:
         return Upload(data=pa_trials.validate(frame), kind="trials", notes=tuple(notes))
     except SchemaError as exc:
         return Upload(error=str(exc), missing=tuple(exc.missing))
+
+
+def _is_psychopy(name: str, contents: bytes, frame: pl.DataFrame) -> bool:
+    """Whether an upload is a PsychoPy export, tab-separated `.txt` files included."""
+    if psychopy.is_wide(frame.columns):
+        return True
+    if Path(name).suffix.lower() != ".txt":
+        return False
+    try:
+        names = psychopy.read_table(contents, filename=name).columns
+    except (ValueError, pl.exceptions.PolarsError):
+        return False
+    return psychopy.is_wide(names)
+
+
+def _psychopy_upload(
+    name: str, contents: bytes, columns: Mapping[str, str] | None
+) -> Upload:
+    try:
+        table = psychopy.read_table(contents, filename=name)
+        sources = psychopy.resolve_columns(table.columns, columns)
+        trials = pa_trials.validate(psychopy.from_wide(table, columns=columns))
+    except SchemaError as exc:
+        return Upload(error=str(exc), missing=tuple(exc.missing))
+    except (ValueError, KeyError, OSError, pl.exceptions.PolarsError) as exc:
+        return Upload(error=f"Could not convert the PsychoPy export {name}: {exc}")
+    used = ", ".join(
+        f"{field} from `{source}`" for field, source in sources.items() if source
+    )
+    return Upload(
+        data=trials,
+        kind="trials",
+        notes=(f"Read {name} as a PsychoPy export: {used}.",),
+    )
 
 
 def _coded(result: pl.Series) -> bool:
@@ -1107,6 +1163,178 @@ def export_chart(
         chart = chart.properties(width=width)
     kind = cast("ChartFormat", fmt)
     return Export(to_bytes(chart, kind), f"{name}.{fmt}", MIMETYPES[fmt])
+
+
+# Conditions ------------------------------------------------------------------
+
+CONDITION = pa_conditions.CONDITION
+DEFAULT_CONDITION_SETTINGS = json.dumps(asdict(pa_conditions.ConditionFit()), indent=2)
+"""The condition fit's defaults (two-alternative forced choice) as editable JSON."""
+
+
+def has_conditions(data: pl.DataFrame | None) -> bool:
+    """Whether the data have a `Condition` column with two or more labels."""
+    return (
+        data is not None
+        and CONDITION in data.columns
+        and data.get_column(CONDITION).drop_nulls().n_unique() >= 2  # noqa: PLR2004
+    )
+
+
+def condition_settings(
+    text: str, count: int | None = None
+) -> pa_conditions.ConditionFit:
+    """Condition-fit settings from JSON text; empty text gives the defaults.
+
+    Args:
+        text: A JSON object of settings (see
+            [`from_options`][psychoanalyze.bayes.conditions.from_options]).
+        count: Number of conditions to validate per-condition values against;
+            by default the length of any per-condition list, or 2.
+
+    Raises:
+        ValueError: The text is not JSON, or the settings are invalid.
+    """
+    text = text.strip()
+    if not text:
+        return pa_conditions.ConditionFit()
+    try:
+        options = json.loads(text)
+    except json.JSONDecodeError as exc:
+        msg = f"The settings are not valid JSON: {exc}"
+        raise ValueError(msg) from exc
+    config = pa_conditions.from_options(options)
+    if count is None:
+        lengths = {
+            len(spec.fixed)
+            for spec in (config.threshold, config.slope, config.guess, config.lapse)
+            if isinstance(spec.fixed, tuple)
+        }
+        count = lengths.pop() if len(lengths) == 1 else 2
+    config.validate(count)
+    return config
+
+
+def threshold_tests(
+    data: pl.DataFrame,
+    *,
+    guess: float,
+    lapse: float,
+    simulations: int = 199,
+    seed: int | None = 1,
+) -> pl.DataFrame:
+    """The bootstrap likelihood-ratio threshold test of each subject.
+
+    Subjects observed in fewer than two conditions are left out.
+
+    Returns:
+        `Subject`, `statistic`, `p_value`, `at_boundary`, and
+        `bootstrap_boundary_count`.
+    """
+    data = (
+        data
+        if SUBJECT in data.columns
+        else data.with_columns(pl.lit("All").alias(SUBJECT))
+    )
+    rows = []
+    for subject in sorted(data.get_column(SUBJECT).unique().to_list()):
+        own = data.filter(pl.col(SUBJECT) == subject)
+        if own.get_column(CONDITION).drop_nulls().n_unique() < 2:  # noqa: PLR2004
+            continue
+        result = condition_tests.threshold_test(
+            own, guess=guess, lapse=lapse, simulations=simulations, seed=seed
+        )
+        rows.append({SUBJECT: subject, **asdict(result)})
+    return pl.DataFrame(rows).drop("simulations") if rows else pl.DataFrame()
+
+
+def condition_problems(diagnostics: Mapping[str, float | int | None]) -> list[str]:
+    """Convergence problems in a condition fit's diagnostics, each with a remedy.
+
+    Flags divergences, R-hat above 1.01, and bulk ESS below 400, the
+    thresholds of [`BayesFit.diagnose`][psychoanalyze.bayes.workflow.BayesFit.diagnose].
+    """
+    problems = []
+    divergences = diagnostics.get("divergences")
+    rhat = diagnostics.get("max_rhat")
+    ess = diagnostics.get("min_ess_bulk")
+    if divergences:
+        problems.append(
+            f"{divergences} divergent transitions: raise **target accept** toward 0.99"
+        )
+    if rhat is not None and rhat > 1.01:  # noqa: PLR2004
+        problems.append(f"R-hat up to {rhat:.3f}: run more draws or chains")
+    if ess is not None and ess < 400:  # noqa: PLR2004
+        problems.append(f"bulk ESS down to {ess:.0f}: run more draws")
+    return problems
+
+
+def _condition_points(data: pl.DataFrame) -> pl.DataFrame:
+    """Hits and trials per condition and intensity, with Wilson intervals."""
+    if RESULT in data.columns:
+        return pa_points.from_trials(data, by=[CONDITION])
+    counts = (
+        data.group_by(CONDITION, INTENSITY)
+        .agg(pl.sum(HITS), pl.sum(N_TRIALS))
+        .sort(CONDITION, INTENSITY)
+    )
+    low, high = pa_points.binomial_ci(
+        counts.get_column(HITS).to_numpy(), counts.get_column(N_TRIALS).to_numpy()
+    )
+    return counts.with_columns(
+        (pl.col(HITS) / pl.col(N_TRIALS)).alias(HIT_RATE),
+        pl.Series("ci_low", low),
+        pl.Series("ci_high", high),
+    )
+
+
+def condition_chart(
+    data: pl.DataFrame, tree: xr.DataTree, *, width: int | str = "container"
+) -> alt.LayerChart:
+    """Each condition's data and fitted curve with its 90% credible band."""
+    from psychoanalyze.plot.core import psychometric  # noqa: PLC0415
+
+    curves = pa_conditions.curves(tree)
+    return psychometric(
+        points=_condition_points(data),
+        fit=curves.select(CONDITION, INTENSITY, "psi"),
+        band=curves.select(CONDITION, INTENSITY, "lower", "upper"),
+        color=CONDITION,
+        thresholds=False,
+        width=width,
+    )
+
+
+def analysis_record(
+    *,
+    source: str,
+    mode: str,
+    link: str,
+    method: str,
+    rates: Mapping[str, float | None],
+    sampler: Mapping[str, Any] | None = None,
+    conditions: pa_conditions.ConditionFit | None = None,
+) -> pl.DataFrame:
+    """The settings behind an analysis, as `setting` and `value` rows."""
+    import psychoanalyze  # noqa: PLC0415
+
+    def rate(value: float | None) -> str:
+        return "estimated" if value is None else f"fixed at {value:g}"
+
+    rows = {
+        "psychoanalyze": psychoanalyze.__version__,
+        "source": source,
+        "mode": mode,
+        "link": link,
+        "fit method": method,
+        "guess rate": rate(rates.get("gamma")),
+        "lapse rate": rate(rates.get("lam")),
+    }
+    if sampler is not None:
+        rows["sampler"] = ", ".join(f"{k}={v}" for k, v in sampler.items())
+    if conditions is not None:
+        rows["condition settings"] = json.dumps(asdict(conditions))
+    return pl.DataFrame({"setting": list(rows), "value": list(rows.values())})
 
 
 # Online sessions -------------------------------------------------------------
